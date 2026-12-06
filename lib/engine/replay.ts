@@ -1,7 +1,7 @@
 // Turns a recorded rally into a timeline for the 3D replay: where each player is and where the ball is at any moment.
 // Pure and deterministic. Positions use the match's canonical court frame (see Pt in ./types); h is height in metres.
 import { clamp, dist, fromLocal, NET_X, serverPoint, slotPoint, toLocal } from "./court";
-import type { Rally } from "./engine";
+import { roleBadge, type Rally } from "./engine";
 import { other, type Lineup, type MatchSetup, type Pt, type Side, type Skill, type Touch } from "./types";
 
 export interface P3 extends Pt {
@@ -266,4 +266,9 @@ export function beatAt(r: Replay, t: number): number {
   let i = -1;
   for (const b of r.beats) if (b.t <= t + 1e-6) i = b.touch;
   return i;
+}
+
+/** Role letters (S, L) for everyone in a replay, keyed like its actors. */
+export function roleMap(setup: MatchSetup, replay: Replay): Record<string, "S" | "L" | null> {
+  return Object.fromEntries(replay.actors.map((a) => [a.key, roleBadge(setup, a.side, a.jersey, a.libero)]));
 }

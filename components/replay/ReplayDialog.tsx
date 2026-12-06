@@ -4,7 +4,7 @@ import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { describeTouch, REASON } from "@/components/live/describe";
 import type { MatchState, Rally } from "@/lib/engine/engine";
-import { buildReplay } from "@/lib/engine/replay";
+import { buildReplay, roleMap } from "@/lib/engine/replay";
 import type { Side } from "@/lib/engine/types";
 import type { Controls, View } from "./ReplayScene";
 
@@ -21,6 +21,7 @@ const VIEWS: [View, string][] = [
 
 export function ReplayDialog({ state, rally, names, colors, onClose }: { state: MatchState; rally: Rally; names: Record<Side, string>; colors: Record<Side, string>; onClose: () => void }) {
   const replay = useMemo(() => buildReplay(rally, state.setup, state.sets[rally.set - 1].lineups), [rally, state.setup, state.sets]);
+  const roles = useMemo(() => roleMap(state.setup, replay), [state.setup, replay]);
   const controls = useRef<Controls | null>(null);
   const slider = useRef<HTMLInputElement>(null);
   const clockText = useRef<HTMLSpanElement>(null);
@@ -92,7 +93,7 @@ export function ReplayDialog({ state, rally, names, colors, onClose }: { state: 
       </header>
 
       <div className="relative min-h-0 flex-1">
-        <ReplayScene replay={replay} colors={colors} view={view} behind={behind} onReady={onReady} onBeat={setBeat} onTick={onTick} onEnd={onEnd} />
+        <ReplayScene replay={replay} colors={colors} roles={roles} view={view} behind={behind} onReady={onReady} onBeat={setBeat} onTick={onTick} onEnd={onEnd} />
         <p className="pointer-events-none absolute inset-x-3 top-3 truncate rounded-lg bg-navy/80 px-3 py-2 text-sm font-semibold" aria-live="polite">
           {touch ? (
             <>

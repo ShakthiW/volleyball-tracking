@@ -2,13 +2,46 @@
 
 import { useState } from "react";
 import { Big, DistBar, Legend, ROLE_COLORS, ShotChart } from "@/components/charts";
+import { AttackChart, HeadToHead, PointSources, RotationChart, Runs, ScoreFlow } from "@/components/stats/MatchCharts";
+import { teamSeries } from "@/lib/chart-colors";
 import type { MatchState } from "@/lib/engine/engine";
 import { buildReport, insights } from "@/lib/engine/report";
 import { eff, pct, PASS_RATING } from "@/lib/engine/stats";
 import { SIDES, type Side } from "@/lib/engine/types";
 
 export function StatsView({ state, names, colors }: { state: MatchState; names: Record<Side, string>; colors: Record<Side, string> }) {
-  const [side, setSide] = useState<Side>("away");
+  const [tab, setTab] = useState<"overview" | Side>("overview");
+  const series = teamSeries(colors);
+  const played = state.sets.some((s) => s.rallies.some((r) => r.winner));
+  const tabs = (
+    <div className="mb-3 grid grid-cols-3 gap-1.5" role="tablist" aria-label="Stats">
+      {(["overview", ...SIDES] as const).map((t) => (
+        <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={`min-h-11 truncate rounded-lg px-2 text-sm font-semibold transition-colors duration-150 ${tab === t ? "bg-white text-navy" : "bg-white/10 active:bg-white/20"}`}>
+          {t === "overview" ? "Overview" : names[t]}
+        </button>
+      ))}
+    </div>
+  );
+  if (tab === "overview")
+    return (
+      <div className="h-full overflow-y-auto px-3 pb-6 pt-3">
+        {tabs}
+        {played ? (
+          <>
+            <ScoreFlow state={state} names={names} series={series} />
+            <HeadToHead state={state} names={names} series={series} />
+            <PointSources state={state} names={names} />
+            <Runs state={state} names={names} series={series} />
+          </>
+        ) : (
+          <p className="py-10 text-center text-[#cfdcff]">Charts appear once the first rally is in.</p>
+        )}
+      </div>
+    );
+  return <TeamStats key={tab} state={state} side={tab} colors={colors} tabs={tabs} />;
+}
+
+function TeamStats({ state, side, colors, tabs }: { state: MatchState; side: Side; colors: Record<Side, string>; tabs: React.ReactNode }) {
   const rep = buildReport([{ state, side }]);
   const t = rep.team;
   const findings = insights(rep, (j) => `#${j}`, 0.5);
@@ -19,13 +52,7 @@ export function StatsView({ state, names, colors }: { state: MatchState; names: 
 
   return (
     <div className="h-full overflow-y-auto px-3 pb-6 pt-3">
-      <div className="mb-3 grid grid-cols-2 gap-2" role="tablist">
-        {SIDES.map((s) => (
-          <button key={s} role="tab" aria-selected={side === s} onClick={() => setSide(s)} className={`min-h-11 truncate rounded-lg px-2 font-semibold ${side === s ? "bg-white text-navy" : "bg-white/10"}`}>
-            {names[s]}
-          </button>
-        ))}
-      </div>
+      {tabs}
 
       <div className="mb-4 grid grid-cols-3 gap-2 text-center">
         <Big label="Side-out" v={pct(t.soWon, t.soAtt)} sub={`${t.soWon}/${t.soAtt}`} />
@@ -39,6 +66,9 @@ export function StatsView({ state, names, colors }: { state: MatchState; names: 
           <ul className="list-disc space-y-1 pl-4 text-sm">{findings.slice(0, 4).map((f) => <li key={f}>{f}</li>)}</ul>
         </div>
       )}
+
+      <RotationChart state={state} side={side} />
+      <AttackChart state={state} side={side} />
 
       <h3 className="mb-1 font-display text-xl font-bold">By rotation (setter position)</h3>
       <div className="mb-5 overflow-x-auto">

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { Icon } from "@/components/icons";
 import { useRef, useState } from "react";
-import { currentServer, currentSet, lastTouchEvent, onCourt, positionOf, setterOnCourt, type MatchState } from "@/lib/engine/engine";
+import { currentServer, currentSet, lastTouchEvent, onCourt, positionOf, roleBadge, setterOnCourt, type MatchState } from "@/lib/engine/engine";
 import { attackCombo, clamp, dist, fromLocal, serverPoint, sideOfPoint, slotPoint, toLocal, zoneOf } from "@/lib/engine/court";
 import { phaseOf, type Phase } from "@/lib/engine/flow";
 import { other, SIDES, type EventInput, type Grade, type Lineup, type MatchEvent, type MatchSetup, type Pt, type Side, type Tempo, type Touch } from "@/lib/engine/types";
@@ -105,7 +105,7 @@ export function LiveMatch({ matchId, setup, colors, initialEvents, savedCount }:
       if (phase.kind === "attack" && side !== phase.side && toLocal(side, at).depth < BLOCK_DEPTH) marks.push("blocker");
       if ((phase.kind === "receive" || phase.kind === "dig") && side === phase.side && suggested === p.jersey) marks.push("glow");
       if ((phase.kind === "receive" || phase.kind === "dig") && side !== phase.side) marks.push("dim");
-      tokens.push({ key, side, jersey: p.jersey, at, libero: p.isLibero, marks });
+      tokens.push({ key, side, jersey: p.jersey, at, libero: p.isLibero, role: roleBadge(setup, side, p.jersey, p.isLibero), marks });
     }
   const tokenAt = (k: string) => tokens.find((t) => t.key === k)?.at;
 
@@ -122,6 +122,11 @@ export function LiveMatch({ matchId, setup, colors, initialEvents, savedCount }:
     ball = lastTouch.to;
   }
   if (phase.kind === "attack") {
+    // after a covered attack, keep the blocked shot on screen until the next attacker is picked
+    if (lastTouch?.skill === "attack" && lastTouch.grade === "!" && draft.attacker === undefined && lastTouch.via) {
+      if (lastTouch.to) arrows.push({ from: lastTouch.via, to: lastTouch.to, kind: "ghost" });
+      ball = lastTouch.via;
+    }
     if (draft.from && draft.via && dist(draft.from, draft.via) > 0.6) {
       arrows.push({ from: draft.from, to: draft.via, kind: "approach" });
       ghosts.push(draft.from);
@@ -429,8 +434,10 @@ function Sheet(p: {
     const tempo = draft.tempo ?? (pos === "MB" ? "quick" : "high");
     const z = draft.via ? zoneOf(A, draft.via)?.zone : undefined;
     const landing = draft.to ? zoneOf(other(A), draft.to) : null;
-    title = draft.attacker === undefined ? `${names[A]} attack` : `#${draft.attacker}${pos ? ` ${pos}` : ""} · zone ${z ?? "?"} · ${attackCombo(z, tempo) ?? ""}${draft.to ? ` → ${landing ? `zone ${landing.zone}${landing.sub}` : "out"}` : ""}`;
-    hint = draft.attacker === undefined ? "Drag the attacker to draw the approach, then drag into their court where the ball went." : draft.to ? "Drag their front row to the net to set the block. Then pick the result." : "Now drag from the attacker into their court where the ball went.";
+    const covered = p.state.rally?.touches.at(-1);
+    const wasCovered = covered?.skill === "attack" && covered.grade === "!";
+    title = draft.attacker === undefined ? (wasCovered ? `Covered · ${names[A]} attack again` : `${names[A]} attack`) : `#${draft.attacker}${pos ? ` ${pos}` : ""} · zone ${z ?? "?"} · ${attackCombo(z, tempo) ?? ""}${draft.to ? ` → ${landing ? `zone ${landing.zone}${landing.sub}` : "out"}` : ""}`;
+    hint = draft.attacker === undefined && wasCovered ? `Saved: #${covered.jersey}'s attack came back off the block and ${names[A]} kept it up. Drag whoever hits next.` : draft.attacker === undefined ? "Drag the attacker to draw the approach, then drag into their court where the ball went." : draft.to ? "Drag their front row to the net to set the block. Then pick the result." : "Now drag from the attacker into their court where the ball went.";
     const need = draft.attacker === undefined;
     body = (
       <div className="space-y-2">

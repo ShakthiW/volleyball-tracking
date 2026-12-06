@@ -1,12 +1,13 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Icon, type IconName } from "@/components/icons";
 import { describeTouch, REASON } from "@/components/live/describe";
-import { ReplayDialog } from "@/components/replay/ReplayDialog";
+import type { Controls, View } from "@/components/replay/ReplayScene";
 import { replay as replayMatch } from "@/lib/engine/engine";
-import { buildReplay } from "@/lib/engine/replay";
+import { buildReplay, roleMap, type Replay } from "@/lib/engine/replay";
 import { allRallies, frameAt, matches, stepCount, type RallyFilter } from "@/lib/engine/review";
 import type { MatchEvent, MatchSetup, Side } from "@/lib/engine/types";
 import { RallyDiagram } from "./RallyDiagram";
@@ -21,6 +22,22 @@ const FILTERS: [RallyFilter, string][] = [
   ["error", "Errors"],
 ];
 const STEP_MS = 1100;
+/** pause on the final point before the next rally starts, when playing on in 3D */
+const BETWEEN_RALLIES_MS = 900;
+
+// three.js loads only when 3D is switched on
+const ReplayScene = dynamic(() => import("@/components/replay/ReplayScene"), {
+  ssr: false,
+  loading: () => <p className="grid h-full place-items-center text-[#cfdcff]">Loading 3D…</p>,
+});
+const VIEWS: [View, string][] = [
+  ["broadcast", "Broadcast"],
+  ["behind", "Behind"],
+  ["top", "Top"],
+];
+
+/** When, in a rally's 3D timeline, a step happens: the touch's contact, or the end for the final point. */
+const timeOf = (rp: Replay, step: number) => rp.beats.find((b) => b.touch === step)?.t ?? rp.duration;
 
 /** Step through a match: every rally in order, every touch within it. */
 export function MatchReview({ matchId, setup, events, colors, start }: { matchId: string; setup: MatchSetup; events: MatchEvent[]; colors: Record<Side, string>; start: { set: number; rally: number } | null }) {
@@ -34,10 +51,13 @@ export function MatchReview({ matchId, setup, events, colors, start }: { matchId
     return { rally: Math.max(0, i), step: 0 };
   });
   const [playing, setPlaying] = useState(false);
-  const [show3d, setShow3d] = useState(false);
+  const [mode, setMode] = useState<"2d" | "3d">("2d");
+  const [view, setView] = useState<View>("broadcast");
+  const [slow, setSlow] = useState(false);
   const cur = list[Math.min(pos.rally, list.length - 1)];
 
   const rp = useMemo(() => (cur ? buildReplay(cur.rally, setup, state.sets[cur.set - 1].lineups) : null), [cur, setup, state.sets]);
+  const roles = useMemo(() => (rp ? roleMap(setup, rp) : {}), [setup, rp]);
   const steps = cur ? stepCount(cur.rally) : 0;
   const frame = useMemo(() => (cur && rp ? frameAt(rp, cur.rally, pos.step) : null), [cur, rp, pos.step]);
 
@@ -58,12 +78,87 @@ export function MatchReview({ matchId, setup, events, colors, start }: { matchId
     else if (pos.rally > 0) go(pos.rally - 1, stepCount(list[pos.rally - 1].rally) - 1);
   }, [pos, list, go]);
 
-  // play: one touch every second or so, on into the next rally
+  // play in 2D: one touch every second or so, on into the next rally
   useEffect(() => {
-    if (!playing) return;
+    if (!playing || mode === "3d") return;
     const t = setTimeout(nextStep, STEP_MS);
     return () => clearTimeout(t);
-  }, [playing, nextStep]);
+  }, [playing, nextStep, mode]);
+
+  // ---------- 3D ----------
+  // The scene keeps its own clock. When playing, it tells us which touch it has reached; otherwise every move
+  // here (a touch, a rally, the slider) puts the scene on that moment and holds it.
+  const ctl = useRef<{ c: Controls; rp: Replay } | null>(null);
+  const want = useRef({ step: 0, play: false });
+  /** set when the scene itself moved us on, so we don't seek it back */
+  const fromScene = useRef(false);
+  const playingRef = useRef(playing);
+  const slowRef = useRef(slow);
+  useEffect(() => {
+    playingRef.current = playing;
+    slowRef.current = slow;
+  });
+  const drive = (x: { c: Controls; rp: Replay }) => {
+    if (want.current.play) {
+      if (!x.c.isPlaying()) x.c.play();
+    } else {
+      x.c.pause();
+      x.c.seek(timeOf(x.rp, want.current.step));
+    }
+  };
+  useEffect(() => {
+    if (mode !== "3d") {
+      ctl.current = null;
+      return;
+    }
+    want.current = { step: pos.step, play: playing };
+    if (fromScene.current) {
+      fromScene.current = false;
+      if (playing) return;
+    }
+    // controls for an earlier rally wait for the scene to load this one; onReady drives it then
+    const x = ctl.current;
+    if (x && x.rp === rp) drive(x);
+  }, [mode, pos, playing, rp]);
+  const onReady = useCallback(
+    (c: Controls, r: Replay) => {
+      ctl.current = { c, rp: r };
+      c.setSpeed(slowRef.current ? 0.35 : 1);
+      drive(ctl.current);
+    },
+    [],
+  );
+  const onBeat = useCallback((touch: number) => {
+    if (touch < 0 || !playingRef.current) return;
+    fromScene.current = true;
+    setPos((p) => (p.step === touch ? p : { ...p, step: touch }));
+  }, []);
+  const advance = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const onEnd = useCallback(() => {
+    if (!playingRef.current) return;
+    fromScene.current = true;
+    setPos((p) => ({ ...p, step: stepCount(list[p.rally].rally) - 1 }));
+    // hold on the point, then the next rally plays from its serve
+    advance.current = setTimeout(() => {
+      if (!playingRef.current) return;
+      setPos((p) => {
+        if (p.rally >= list.length - 1) {
+          setPlaying(false);
+          return p;
+        }
+        fromScene.current = true;
+        return { rally: p.rally + 1, step: 0 };
+      });
+    }, BETWEEN_RALLIES_MS);
+  }, [list]);
+  useEffect(() => () => clearTimeout(advance.current ?? undefined), []);
+  const onTick = useCallback(() => {}, []);
+  /** any move made by hand stops 3D playback, so the scene holds on what was picked */
+  const byHand = <A extends unknown[]>(fn: (...a: A) => void) => (...a: A) => {
+    if (mode === "3d") setPlaying(false);
+    clearTimeout(advance.current ?? undefined);
+    fn(...a);
+  };
 
   // the address names the rally on screen, so it can be shared or reopened
   useEffect(() => {
@@ -77,18 +172,18 @@ export function MatchReview({ matchId, setup, events, colors, start }: { matchId
   // keyboard: ← → touch, ↑ ↓ rally, space plays
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (show3d || (e.target as HTMLElement).closest("input, select, textarea")) return;
-      if (e.key === "ArrowRight") nextStep();
-      else if (e.key === "ArrowLeft") prevStep();
-      else if (e.key === "ArrowDown") go(pos.rally + 1);
-      else if (e.key === "ArrowUp") go(pos.rally - 1);
+      if ((e.target as HTMLElement).closest("input, select, textarea")) return;
+      if (e.key === "ArrowRight") byHand(nextStep)();
+      else if (e.key === "ArrowLeft") byHand(prevStep)();
+      else if (e.key === "ArrowDown") byHand(go)(pos.rally + 1);
+      else if (e.key === "ArrowUp") byHand(go)(pos.rally - 1);
       else if (e.key === " ") setPlaying((p) => !p);
       else return;
       e.preventDefault();
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [nextStep, prevStep, go, pos.rally, show3d]);
+  });
 
   // swipe across the court: left for the next rally, right for the previous
   const touchStart = useRef<{ x: number; y: number } | null>(null);
@@ -119,13 +214,13 @@ export function MatchReview({ matchId, setup, events, colors, start }: { matchId
         <button
           onClick={() => {
             setPlaying(false);
-            setShow3d(true);
+            setMode((m) => (m === "3d" ? "2d" : "3d"));
           }}
-          disabled={!cur?.rally.touches.length}
-          className="flex h-11 min-w-11 items-center justify-center gap-1 rounded-lg px-2 text-sm font-bold text-ball active:bg-white/15 disabled:opacity-30"
-          aria-label="Watch this rally in 3D"
+          aria-pressed={mode === "3d"}
+          className={`flex h-11 min-w-11 items-center justify-center gap-1 rounded-lg px-2.5 text-sm font-bold transition-colors duration-150 ${mode === "3d" ? "bg-ball text-navy" : "text-ball active:bg-white/15"}`}
+          aria-label={mode === "3d" ? "Switch to the flat court" : "Switch to 3D"}
         >
-          <Icon name="cube" /> 3D
+          <Icon name={mode === "3d" ? "court" : "cube"} /> {mode === "3d" ? "2D" : "3D"}
         </button>
       </header>
 
@@ -140,7 +235,7 @@ export function MatchReview({ matchId, setup, events, colors, start }: { matchId
                 role="tab"
                 aria-selected={on}
                 disabled={first < 0}
-                onClick={() => go(first)}
+                onClick={byHand(() => go(first))}
                 className={`min-h-10 shrink-0 whitespace-nowrap rounded-lg px-3 text-sm font-bold tabular-nums transition-colors duration-150 disabled:opacity-30 ${on ? "bg-white text-navy" : "bg-white/10 active:bg-white/20"}`}
               >
                 Set {s.n} <span className="font-semibold opacity-70">{s.home}–{s.away}</span>
@@ -154,6 +249,7 @@ export function MatchReview({ matchId, setup, events, colors, start }: { matchId
             value={filter}
             onChange={(e) => {
               setPlaying(false);
+              clearTimeout(advance.current ?? undefined);
               setFilter(e.target.value as RallyFilter);
               setPos({ rally: 0, step: 0 });
             }}
@@ -176,12 +272,48 @@ export function MatchReview({ matchId, setup, events, colors, start }: { matchId
         </div>
       ) : (
         <>
-          <Momentum rallies={inSet.map((r) => ({ key: r.i, winner: r.rally.winner!, on: r === cur }))} colors={colors} onPick={(i) => go(list.indexOf(inSet[i]))} />
-          <div className="relative min-h-0 flex-1 touch-pan-y px-2 py-2" {...swipe}>
-            <RallyDiagram frame={frame} colors={colors} label={stepLabel(cur.rally, pos.step, names)} />
-            <TeamTag side="away" name={names.away} color={colors.away} className="top-2" />
-            <TeamTag side="home" name={names.home} color={colors.home} className="bottom-2" />
-          </div>
+          <Momentum rallies={inSet.map((r) => ({ key: r.i, winner: r.rally.winner!, on: r === cur }))} colors={colors} onPick={byHand((i: number) => go(list.indexOf(inSet[i])))} />
+          {mode === "2d" || !rp ? (
+            <div className="relative min-h-0 flex-1 touch-pan-y px-2 py-2" {...swipe}>
+              <RallyDiagram frame={frame} colors={colors} roles={roles} label={stepLabel(cur.rally, pos.step, names)} />
+              <TeamTag side="away" name={names.away} color={colors.away} className="top-2" />
+              <TeamTag side="home" name={names.home} color={colors.home} className="bottom-2" />
+            </div>
+          ) : (
+            <div className="relative min-h-0 flex-1 bg-[#0f2a5e]">
+              <ReplayScene
+                replay={rp}
+                colors={colors}
+                roles={roles}
+                view={view}
+                behind={cur.rally.touches.findLast((t) => t.skill === "attack")?.side ?? cur.rally.serving}
+                onReady={onReady}
+                onBeat={onBeat}
+                onTick={onTick}
+                onEnd={onEnd}
+              />
+              <div className="absolute inset-x-2 top-2 flex items-center gap-1.5">
+                <div className="flex gap-1 rounded-xl bg-navy/80 p-1" role="group" aria-label="Camera">
+                  {VIEWS.map(([v, label]) => (
+                    <button key={v} aria-pressed={view === v} onClick={() => setView(v)} className={`min-h-9 rounded-lg px-2.5 text-xs font-bold transition-colors duration-150 ${view === v ? "bg-white text-navy" : "active:bg-white/15"}`}>
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  aria-pressed={slow}
+                  onClick={() => {
+                    setSlow(!slow);
+                    ctl.current?.c.setSpeed(slow ? 1 : 0.35);
+                  }}
+                  className={`ml-auto min-h-11 rounded-xl px-3 text-xs font-bold transition-colors duration-150 ${slow ? "bg-ball text-navy" : "bg-navy/80 active:bg-white/15"}`}
+                >
+                  Slow
+                </button>
+              </div>
+              <p className="pointer-events-none absolute inset-x-2 bottom-2 text-center text-[11px] font-semibold text-[#cfdcff]">Drag to look around · Play runs the whole match</p>
+            </div>
+          )}
 
           <section aria-live="polite" className="border-t border-white/10 bg-navy px-3 pt-2">
             <p className="text-xs font-semibold text-[#9fb0cc]">
@@ -195,6 +327,7 @@ export function MatchReview({ matchId, setup, events, colors, start }: { matchId
                   <button
                     onClick={() => {
                       setPlaying(false);
+                      clearTimeout(advance.current ?? undefined);
                       setPos((p) => ({ ...p, step: s }));
                     }}
                     aria-current={s === pos.step ? "step" : undefined}
@@ -208,23 +341,27 @@ export function MatchReview({ matchId, setup, events, colors, start }: { matchId
           </section>
 
           <nav aria-label="Step controls" className="grid grid-cols-5 gap-1 bg-navy px-2 pb-[max(8px,env(safe-area-inset-bottom))] pt-1">
-            <Ctl icon="first" label="Previous rally" onClick={() => go(pos.rally - 1)} disabled={pos.rally === 0} />
-            <Ctl icon="back" label="Previous touch" onClick={prevStep} disabled={pos.rally === 0 && pos.step === 0} />
+            <Ctl icon="first" label="Previous rally" onClick={byHand(() => go(pos.rally - 1))} disabled={pos.rally === 0} />
+            <Ctl icon="back" label="Previous touch" onClick={byHand(prevStep)} disabled={pos.rally === 0 && pos.step === 0} />
             <button
-              onClick={() => setPlaying((p) => !p)}
+              onClick={() => {
+                clearTimeout(advance.current ?? undefined);
+                // in 3D, playing from the final point of a rally starts the next one
+                if (!playing && mode === "3d" && pos.step === steps - 1 && pos.rally < list.length - 1) setPos({ rally: pos.rally + 1, step: 0 });
+                setPlaying(!playing);
+              }}
               aria-label={playing ? "Pause" : "Play from here"}
               aria-pressed={playing}
               className="flex min-h-14 items-center justify-center rounded-xl bg-ball text-navy transition-colors duration-150 active:bg-ball/85"
             >
               <Icon name={playing ? "pause" : "play"} size={26} />
             </button>
-            <Ctl icon="next" label="Next touch" onClick={nextStep} disabled={pos.rally === list.length - 1 && pos.step === steps - 1} />
-            <Ctl icon="last" label="Next rally" onClick={() => go(pos.rally + 1)} disabled={pos.rally === list.length - 1} />
+            <Ctl icon="next" label="Next touch" onClick={byHand(nextStep)} disabled={pos.rally === list.length - 1 && pos.step === steps - 1} />
+            <Ctl icon="last" label="Next rally" onClick={byHand(() => go(pos.rally + 1))} disabled={pos.rally === list.length - 1} />
           </nav>
         </>
       )}
 
-      {show3d && cur && <ReplayDialog state={state} rally={cur.rally} names={names} colors={colors} onClose={() => setShow3d(false)} />}
     </div>
   );
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { RoleBadge } from "@/components/live/Court";
 import type { Frame } from "@/lib/engine/review";
 import type { Side } from "@/lib/engine/types";
 
@@ -12,7 +13,7 @@ const sx = (y: number) => y * K;
 const sy = (x: number) => (18 - x) * K;
 const PAD = { x: 2.2, top: 3, bottom: 3 };
 
-export function RallyDiagram({ frame, colors, label }: { frame: Frame; colors: Record<Side, string>; label: string }) {
+export function RallyDiagram({ frame, colors, label, roles }: { frame: Frame; colors: Record<Side, string>; label: string; roles?: Record<string, string | null> }) {
   const lines = [0, 6, 12, 18].map((x) => sy(x));
   const last = frame.trail.length - 1;
   return (
@@ -59,6 +60,7 @@ export function RallyDiagram({ frame, colors, label }: { frame: Frame; colors: R
             <text y={5} textAnchor="middle" fontSize={14} fontWeight={800} fill={p.libero ? c : "#fff"} style={{ fontFamily: "var(--font-barlow-condensed)" }}>
               {p.jersey}
             </text>
+            {roles?.[p.key] && <RoleBadge x={10} y={10} r={6.5} letter={roles[p.key]!} />}
             {p.up && <text y={-19} textAnchor="middle" fontSize={10} fontWeight={800} fill="#fff">JUMP</text>}
           </g>
         );

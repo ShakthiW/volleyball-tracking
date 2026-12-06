@@ -24,10 +24,13 @@ export interface Controls {
 interface Props {
   replay: Replay;
   colors: Record<Side, string>;
+  /** role letters by player key ("home:7"), drawn on the jersey badge */
+  roles?: Record<string, string | null>;
   view: View;
   /** the team whose attack the "behind" camera looks over */
   behind: Side;
-  onReady: (c: Controls) => void;
+  /** called with fresh controls whenever a replay is loaded; `replay` says which one they steer */
+  onReady: (c: Controls, replay: Replay) => void;
   onBeat: (touch: number) => void;
   onTick: (t: number) => void;
   onEnd: () => void;
@@ -54,7 +57,7 @@ export default function ReplayScene(p: Props) {
 }
 
 /** Players and ball, moved every frame from the timeline without re-rendering React. */
-function Stage({ replay, colors, onReady, onBeat, onTick, onEnd }: Props) {
+function Stage({ replay, colors, roles, onReady, onBeat, onTick, onEnd }: Props) {
   const clock = useRef({ t: 0, playing: false, speed: 1 });
   const players = useRef<(Group | null)[]>([]);
   const ball = useRef<Mesh>(null);
@@ -78,7 +81,7 @@ function Stage({ replay, colors, onReady, onBeat, onTick, onEnd }: Props) {
       seek: (t) => void (c.t = Math.max(0, Math.min(replay.duration, t))),
       setSpeed: (v) => void (c.speed = v),
       isPlaying: () => c.playing,
-    });
+    }, replay);
   }, [replay, onReady]);
 
   useFrame((_, dt) => {
@@ -114,7 +117,7 @@ function Stage({ replay, colors, onReady, onBeat, onTick, onEnd }: Props) {
   return (
     <>
       {replay.actors.map((a, i) => (
-        <Player key={a.key} actor={a} color={colors[a.side]} onRef={(g) => void (players.current[i] = g)} />
+        <Player key={a.key} actor={a} color={colors[a.side]} role={roles?.[a.key] ?? null} onRef={(g) => void (players.current[i] = g)} />
       ))}
       {/* drawn last and over everything: the ball is what the coach follows, so no badge or player may hide it */}
       <mesh ref={ball} castShadow renderOrder={20}>
@@ -182,7 +185,7 @@ function Court() {
 }
 
 /** A jersey number on a round badge, drawn once into a texture. */
-function useBadge(n: number, bg: string, fg: string) {
+function useBadge(n: number, bg: string, fg: string, role: string | null) {
   const tex = useMemo(() => {
     const cv = document.createElement("canvas");
     cv.width = cv.height = 128;
@@ -199,17 +202,30 @@ function useBadge(n: number, bg: string, fg: string) {
     c.textAlign = "center";
     c.textBaseline = "middle";
     c.fillText(String(n), 64, 70);
+    if (role) {
+      // the role letter in a small navy disc on the badge's lower right, as on the flat court
+      c.fillStyle = "#0d1b33";
+      c.strokeStyle = "#ffffff";
+      c.lineWidth = 5;
+      c.beginPath();
+      c.arc(100, 100, 24, 0, Math.PI * 2);
+      c.fill();
+      c.stroke();
+      c.fillStyle = "#ffffff";
+      c.font = "800 30px system-ui, sans-serif";
+      c.fillText(role, 100, 102);
+    }
     const t = new CanvasTexture(cv);
     t.colorSpace = SRGBColorSpace;
     return t;
-  }, [n, bg, fg]);
+  }, [n, bg, fg, role]);
   useEffect(() => () => tex.dispose(), [tex]);
   return tex;
 }
 
-function Player({ actor, color, onRef }: { actor: Actor; color: string; onRef: (g: Group | null) => void }) {
+function Player({ actor, color, role, onRef }: { actor: Actor; color: string; role: string | null; onRef: (g: Group | null) => void }) {
   const shirt = actor.libero ? "#ffffff" : color;
-  const badge = useBadge(actor.jersey, shirt, actor.libero ? color : "#ffffff");
+  const badge = useBadge(actor.jersey, shirt, actor.libero ? color : "#ffffff", role);
   const start = actorAt(actor, 0).p;
   return (
     <group ref={onRef} position={W(start)}>

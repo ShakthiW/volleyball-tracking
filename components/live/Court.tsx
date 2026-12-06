@@ -12,6 +12,8 @@ export interface Token {
   jersey: number;
   at: Pt;
   libero?: boolean;
+  /** a role letter drawn on the token, such as S for the setter */
+  role?: string | null;
   marks?: TokenMark[];
 }
 
@@ -223,11 +225,24 @@ export function Court({ tokens, arrows, ball, ghosts = [], flip, colors, names, 
                   {t.jersey}
                 </text>
                 {m.includes("server") && <circle cx={cx + R * 0.8} cy={cy - R * 0.8} r={R * 0.38} fill="#ffd23f" stroke="#0d1b33" strokeWidth={1.5} pointerEvents="none" />}
+                {t.role && <RoleBadge x={cx + R * 0.78} y={cy + R * 0.78} r={R * 0.48} letter={t.role} />}
               </g>
             );
           })}
         </svg>
       )}
     </div>
+  );
+}
+
+/** A small navy disc with a white letter, tucked on a token's lower right: S for the setter, L for a libero. */
+export function RoleBadge({ x, y, r, letter }: { x: number; y: number; r: number; letter: string }) {
+  return (
+    <g pointerEvents="none" aria-hidden="true">
+      <circle cx={x} cy={y} r={r} fill="#0d1b33" stroke="#fff" strokeWidth={1.5} />
+      <text x={x} y={y + r * 0.42} fontSize={r * 1.25} textAnchor="middle" fill="#fff" fontWeight={800}>
+        {letter}
+      </text>
+    </g>
   );
 }

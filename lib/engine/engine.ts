@@ -270,3 +270,10 @@ export function setterOnCourt(s: MatchState, side: Side): number | undefined {
 export function positionOf(setup: MatchSetup, side: Side, jersey: number) {
   return setup[side].roster.find((p) => p.jersey === jersey)?.position ?? null;
 }
+
+/** The letter on a player's token for the roles a coach looks for first: S for the setter, L for a libero. */
+export function roleBadge(setup: MatchSetup, side: Side, jersey: number, libero = false): "S" | "L" | null {
+  const pos = positionOf(setup, side, jersey);
+  if (libero || pos === "L") return "L";
+  return pos === "S" ? "S" : null;
+}
