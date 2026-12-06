@@ -34,7 +34,7 @@ export const deltaE = (a: string, b: string) => {
 };
 
 /** mix toward white until the colour clears 3:1 on the surface */
-function lift(hex: string, surface = CHART_SURFACE) {
+export function lift(hex: string, surface = CHART_SURFACE) {
   const c = /^#[0-9a-f]{6}$/i.test(hex) ? hex : "#8a94a6";
   for (let k = 0; k <= 10; k++) {
     const mixed = toHex(rgb(c).map((v) => v + (1 - v) * (k / 10)));

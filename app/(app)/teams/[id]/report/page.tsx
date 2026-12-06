@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { Big, DistBar, Legend, ROLE_COLORS, ShotChart, ZoneMap } from "@/components/charts";
 import { PrintButton } from "@/components/PrintButton";
+import { PlayerAnalytics } from "@/components/stats/PlayerAnalytics";
 import { Icon } from "@/components/icons";
 import { BackLink, buttonCls, Card, LinkButton, Skeleton } from "@/components/ui";
 import { getTeamReport } from "@/lib/data";
@@ -76,6 +77,14 @@ async function Report({ params }: { params: Promise<{ id: string }> }) {
               <p className="text-muted">No clear pattern yet. Findings appear once there are enough rallies to trust them.</p>
             )}
           </Card>
+
+          <div className="print:hidden">
+            <H2>Player by player</H2>
+            <p className="-mt-1 mb-2 text-sm text-muted">Pick a player for their attacking, serving and passing across these matches.</p>
+            <div className="rounded-xl bg-fzd p-3 text-white">
+              <PlayerAnalytics source={{ players: r.players, shots: r.shots, serves: r.serves, receives: r.receives }} roster={players} color={team.color} />
+            </div>
+          </div>
 
           <H2>Side-out and break point</H2>
           <div className="grid grid-cols-3 gap-2">

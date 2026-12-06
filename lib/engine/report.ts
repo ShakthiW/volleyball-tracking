@@ -21,6 +21,16 @@ export interface Serve {
   jersey: number;
   to?: Pt;
   grade?: Grade;
+  /** how the other team passed it, when a pass was recorded */
+  pass?: Grade;
+  /** whether the serving team won the rally */
+  won?: boolean;
+}
+
+/** One serve received: who passed it and how well (ungraded passes count as good, as in the stats). */
+export interface Reception {
+  jersey: number;
+  grade?: Grade;
 }
 
 export interface SetterTargets {
@@ -42,6 +52,7 @@ export interface TeamReport {
   setterTargets: Record<number, SetterTargets>;
   shots: Shot[];
   serves: Serve[];
+  receives: Reception[];
   /** when this team received: which of its passers the opponent served, and how they passed */
   servedAt: Record<number, number>;
 }
@@ -83,6 +94,7 @@ export function buildReport(inputs: ReportInput[]): TeamReport {
     setterTargets: {},
     shots: [],
     serves: [],
+    receives: [],
     servedAt: {},
   };
 
@@ -137,8 +149,20 @@ export function buildReport(inputs: ReportInput[]): TeamReport {
 
 function walkRally(r: TeamReport, state: MatchState, rally: Rally, side: Side) {
   rally.touches.forEach((t, i) => {
-    if (t.skill === "serve" && t.side === side) r.serves.push({ jersey: t.jersey, to: t.to ? asHome(side, t.to) : undefined, grade: t.grade });
-    if (t.skill === "receive" && t.side === side) bump(r.servedAt, t.jersey);
+    if (t.skill === "serve" && t.side === side) {
+      const next = rally.touches[i + 1];
+      r.serves.push({
+        jersey: t.jersey,
+        to: t.to ? asHome(side, t.to) : undefined,
+        grade: t.grade,
+        pass: next?.skill === "receive" && next.side !== side ? next.grade : undefined,
+        won: rally.winner ? rally.winner === side : undefined,
+      });
+    }
+    if (t.skill === "receive" && t.side === side) {
+      bump(r.servedAt, t.jersey);
+      r.receives.push({ jersey: t.jersey, grade: t.grade });
+    }
     if (t.skill !== "attack" || t.side !== side) return;
     const before = rally.touches.slice(0, i).reverse();
     const first = before.find((b) => b.side === side && (b.skill === "receive" || b.skill === "dig" || b.skill === "freeball"));

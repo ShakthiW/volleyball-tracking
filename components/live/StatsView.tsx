@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { Big, DistBar, Legend, ROLE_COLORS, ShotChart } from "@/components/charts";
-import { AttackChart, HeadToHead, PointSources, RotationChart, Runs, ScoreFlow } from "@/components/stats/MatchCharts";
+import { AttackChart, ChartCard, HeadToHead, PointSources, RotationChart, Runs, ScoreFlow } from "@/components/stats/MatchCharts";
+import { PlayerAnalytics } from "@/components/stats/PlayerAnalytics";
 import { teamSeries } from "@/lib/chart-colors";
 import type { MatchState } from "@/lib/engine/engine";
 import { buildReport, insights } from "@/lib/engine/report";
@@ -67,6 +68,9 @@ function TeamStats({ state, side, colors, tabs }: { state: MatchState; side: Sid
         </div>
       )}
 
+      <ChartCard title="Player by player" sub="Pick a player for their attacking, serving and passing.">
+        <PlayerAnalytics source={rep} roster={state.setup[side].roster} color={colors[side]} />
+      </ChartCard>
       <RotationChart state={state} side={side} />
       <AttackChart state={state} side={side} />
 
