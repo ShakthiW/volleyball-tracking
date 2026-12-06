@@ -1,0 +1,13 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1796548829226,
+      "tag": "0000_secret_edwin_jarvis",
+      "breakpoints": true
+    }
+  ]
+}

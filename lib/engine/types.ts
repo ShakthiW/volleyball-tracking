@@ -106,6 +106,8 @@ interface EventBase {
   id: string;
   /** ISO time the event was recorded (used later to line up with video) */
   t: string;
+  /** events entered together share a group, so one undo removes the whole entry */
+  g?: string;
 }
 
 export type MatchEvent = EventBase &
@@ -117,12 +119,18 @@ export type MatchEvent = EventBase &
     | { type: "timeout"; side: Side }
     | { type: "rotation_fix"; side: Side; positions: number[] }
     | { type: "score_fix"; home: number; away: number }
-    | { type: "void"; target: string }
+    | { type: "void"; target: string; /** set on voids made by the undo button; those are never undone again */ undo?: boolean }
   );
 
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 export type EventInput = DistributiveOmit<MatchEvent, "id" | "t">;
 
-export function makeEvent(input: EventInput, now: Date = new Date()): MatchEvent {
-  return { ...input, id: crypto.randomUUID(), t: now.toISOString() } as MatchEvent;
+export function makeEvent(input: EventInput, now: Date = new Date(), g?: string): MatchEvent {
+  return { ...input, id: crypto.randomUUID(), t: now.toISOString(), ...(g ? { g } : {}) } as MatchEvent;
+}
+
+/** Several events entered by one gesture: they undo together. */
+export function makeBatch(inputs: EventInput[], now: Date = new Date()): MatchEvent[] {
+  const g = inputs.length > 1 ? crypto.randomUUID() : undefined;
+  return inputs.map((i) => makeEvent(i, now, g));
 }

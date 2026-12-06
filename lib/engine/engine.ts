@@ -55,19 +55,50 @@ export function setTarget(setup: MatchSetup, setNo: number): number {
   return deciding ? setup.rules.decidingSetPoints : setup.rules.pointsPerSet;
 }
 
-/** Ids of events that a later "void" cancels (undo). */
-export function voidedIds(events: MatchEvent[]): Set<string> {
-  const v = new Set<string>();
-  for (const e of events) if (e.type === "void") v.add(e.target);
-  return v;
+/**
+ * Ids of events still in effect. A "void" cancels its target; voiding a void brings the target back,
+ * so an entry that corrects an earlier touch can itself be undone cleanly.
+ */
+export function activeIds(events: MatchEvent[]): Set<string> {
+  const voiders = new Map<string, string[]>();
+  for (const e of events) if (e.type === "void") voiders.set(e.target, [...(voiders.get(e.target) ?? []), e.id]);
+  const memo = new Map<string, boolean>();
+  const active = (id: string, depth = 0): boolean => {
+    const m = memo.get(id);
+    if (m !== undefined) return m;
+    const r = depth > 50 ? true : !(voiders.get(id) ?? []).some((v) => active(v, depth + 1));
+    memo.set(id, r);
+    return r;
+  };
+  return new Set(events.filter((e) => active(e.id)).map((e) => e.id));
 }
 
-/** The newest event an undo should cancel, if any. */
-export function lastUndoable(events: MatchEvent[]): MatchEvent | undefined {
-  const v = voidedIds(events);
+/** The newest entry an undo should cancel, if any. Voids made by undo itself are skipped. */
+export function lastUndoable(events: MatchEvent[], act: Set<string> = activeIds(events)): MatchEvent | undefined {
   for (let i = events.length - 1; i >= 0; i--) {
     const e = events[i];
-    if (e.type !== "void" && !v.has(e.id)) return e;
+    if (!act.has(e.id) || (e.type === "void" && e.undo)) continue;
+    return e;
+  }
+  return undefined;
+}
+
+/** Void events for one undo: the newest entry, including every event entered with it. */
+export function undoInputs(events: MatchEvent[]): { type: "void"; target: string; undo: true }[] {
+  const act = activeIds(events);
+  const last = lastUndoable(events, act);
+  if (!last) return [];
+  const group = last.g ? events.filter((e) => e.g === last.g && act.has(e.id)) : [last];
+  return group.map((e) => ({ type: "void" as const, target: e.id, undo: true as const }));
+}
+
+/** The newest touch still in effect, with its event id (for corrections such as turning a serve into an ace). */
+export function lastTouchEvent(events: MatchEvent[]): Extract<MatchEvent, { type: "touch" }> | undefined {
+  const act = activeIds(events);
+  for (let i = events.length - 1; i >= 0; i--) {
+    const e = events[i];
+    if (e.type === "touch" && act.has(e.id)) return e;
+    if (e.type === "rally_end" && act.has(e.id)) return undefined;
   }
   return undefined;
 }
@@ -75,9 +106,9 @@ export function lastUndoable(events: MatchEvent[]): MatchEvent | undefined {
 /** Rebuild the whole match from the event log. Everything on screen derives from this. */
 export function replay(setup: MatchSetup, events: MatchEvent[]): MatchState {
   const s: MatchState = { setup, sets: [], setsWon: zero(), rally: null, finished: false };
-  const v = voidedIds(events);
+  const act = activeIds(events);
   for (const e of events) {
-    if (e.type === "void" || v.has(e.id)) continue;
+    if (e.type === "void" || !act.has(e.id)) continue;
     apply(s, e);
   }
   return s;

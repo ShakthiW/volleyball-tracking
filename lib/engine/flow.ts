@@ -20,6 +20,9 @@ export function phaseOf(s: MatchState): Phase {
       return { kind: "receive", side: other(last.side) };
     case "receive":
     case "dig":
+      // "/" = overpass: the ball went straight back over the net
+      if (last.grade === "/") return { kind: "attack", side: other(last.side) };
+      return { kind: "attack", side: last.side };
     case "set":
     case "freeball":
       return { kind: "attack", side: last.side };
