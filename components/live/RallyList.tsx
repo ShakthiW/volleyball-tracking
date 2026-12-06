@@ -1,36 +1,13 @@
 "use client";
 
-import type { MatchState } from "@/lib/engine/engine";
-import { zoneOf } from "@/lib/engine/court";
-import { other, type Side, type Touch } from "@/lib/engine/types";
+import { useState } from "react";
+import { ReplayDialog } from "@/components/replay/ReplayDialog";
+import type { MatchState, Rally } from "@/lib/engine/engine";
+import type { Side } from "@/lib/engine/types";
+import { describeTouch, REASON } from "./describe";
 
-const REASON: Record<string, string> = {
-  kill: "Kill",
-  ace: "Ace",
-  block: "Block",
-  attack_error: "Attack error",
-  serve_error: "Serve error",
-  reception_error: "Pass error",
-  fault: "Fault",
-  other: "Point",
-};
-
-export function describeTouch(t: Touch): string {
-  const g = t.grade && !t.gradeInferred ? ` ${t.grade}` : "";
-  switch (t.skill) {
-    case "serve":
-      return `#${t.jersey} serve${t.to ? ` to ${zoneOf(other(t.side), t.to)?.zone ?? "out"}` : ""}${g}`;
-    case "attack": {
-      const land = t.to ? zoneOf(other(t.side), t.to) : null;
-      const blk = t.blockers?.length ? ` vs ${t.blockers.length}-block` : "";
-      return `#${t.jersey} ${t.combo ?? "attack"}${blk}${t.to ? ` → ${land ? land.zone + land.sub : "out"}` : ""} ${t.grade ?? ""}`;
-    }
-    default:
-      return `#${t.jersey} ${t.skill}${g}`;
-  }
-}
-
-export function RallyList({ state, names }: { state: MatchState; names: Record<Side, string> }) {
+export function RallyList({ state, names, colors }: { state: MatchState; names: Record<Side, string>; colors: Record<Side, string> }) {
+  const [open, setOpen] = useState<Rally | null>(null);
   const sets = [...state.sets].reverse();
   if (!state.sets.some((s) => s.rallies.length)) return <p className="p-6 text-center text-[#cfdcff]">Finished rallies show up here.</p>;
   return (
@@ -45,8 +22,15 @@ export function RallyList({ state, names }: { state: MatchState; names: Record<S
                 <li key={r.index} className="rounded-lg bg-white/5 p-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-display text-lg font-bold tabular-nums">{after.home}–{after.away}</span>
-                    <span className="truncate text-sm font-semibold">
-                      <span className={r.winner === "home" ? "text-ball" : "text-[#ffb3bd]"}>{names[r.winner!]}</span> · {REASON[r.reason ?? "other"]}
+                    <span className="flex min-w-0 items-center gap-2">
+                      <span className="truncate text-sm font-semibold">
+                        <span className={r.winner === "home" ? "text-ball" : "text-[#ffb3bd]"}>{names[r.winner!]}</span> · {REASON[r.reason ?? "other"]}
+                      </span>
+                      {r.touches.length > 0 && (
+                        <button onClick={() => setOpen(r)} className="min-h-10 shrink-0 rounded-lg bg-white/10 px-3 text-sm font-bold text-ball active:bg-white/20" aria-label={`Replay rally at ${after.home}–${after.away} in 3D`}>
+                          3D
+                        </button>
+                      )}
                     </span>
                   </div>
                   {r.touches.length > 0 && <p className="mt-1 text-xs leading-relaxed text-[#cfdcff]">{r.touches.map(describeTouch).join(" · ")}</p>}
@@ -56,6 +40,7 @@ export function RallyList({ state, names }: { state: MatchState; names: Record<S
           </ol>
         </section>
       ))}
+      {open && <ReplayDialog state={state} rally={open} names={names} colors={colors} onClose={() => setOpen(null)} />}
     </div>
   );
 }

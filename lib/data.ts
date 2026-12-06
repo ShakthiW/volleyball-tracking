@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { cacheLife, cacheTag } from "next/cache";
 import { notFound } from "next/navigation";
@@ -7,7 +7,9 @@ import { requireUser } from "@/lib/auth";
 import { isUuid, tags } from "@/lib/cache-tags";
 import { db } from "@/lib/db";
 import { match, matchEvent, player, team } from "@/lib/db/schema";
-import type { MatchEvent } from "@/lib/engine/types";
+import { replay } from "@/lib/engine/engine";
+import { buildReport, type ReportInput } from "@/lib/engine/report";
+import type { MatchEvent, Side } from "@/lib/engine/types";
 
 // Data access layer. Every read resolves the signed-in user from the session first, then passes the user id to a
 // cached function: the cache is keyed by that id, so one coach's data can never be served to another.
@@ -102,3 +104,50 @@ export async function readEvents(userId: string, matchId: string, fromSeq = 0): 
   return rows.map((r) => r.payload);
 }
 
+
+/**
+ * Scouting report for one team over every match it played, built on the server so the phone only receives the
+ * numbers. Three queries run together: the team with its roster, its matches, and those matches' events.
+ */
+export async function getTeamReport(id: string) {
+  const u = await requireUser();
+  const r = isUuid(id) ? await reportFor(u.id, id) : null;
+  if (!r) notFound();
+  return r;
+}
+
+async function reportFor(userId: string, teamId: string) {
+  "use cache";
+  cacheLife("minutes");
+  cacheTag(tags.teams(userId), tags.matches(userId));
+  const inTeam = and(eq(match.userId, userId), or(eq(match.homeTeamId, teamId), eq(match.awayTeamId, teamId)));
+  const [[t], players, matches, events] = await Promise.all([
+    db.select({ id: team.id, name: team.name, color: team.color, isOwn: team.isOwn }).from(team).where(and(eq(team.id, teamId), eq(team.userId, userId))),
+    db.select({ jersey: player.jersey, name: player.name, position: player.position }).from(player).where(and(eq(player.teamId, teamId), eq(player.userId, userId))).orderBy(asc(player.jersey)),
+    db.select({ id: match.id, setup: match.setup, homeTeamId: match.homeTeamId, playedAt: match.playedAt, status: match.status, summary: match.summary }).from(match).where(inTeam).orderBy(desc(match.playedAt)),
+    db
+      .select({ matchId: matchEvent.matchId, payload: matchEvent.payload })
+      .from(matchEvent)
+      .innerJoin(match, eq(match.id, matchEvent.matchId))
+      .where(and(eq(matchEvent.userId, userId), inTeam))
+      .orderBy(asc(matchEvent.matchId), asc(matchEvent.seq)),
+  ]);
+  if (!t) return null;
+
+  const byMatch = new Map<string, MatchEvent[]>();
+  for (const e of events) byMatch.set(e.matchId, [...(byMatch.get(e.matchId) ?? []), e.payload]);
+  const inputs: ReportInput[] = [];
+  const list = matches.map((m) => {
+    const side: Side = m.homeTeamId === teamId ? "home" : "away";
+    const opp = side === "home" ? "away" : "home";
+    inputs.push({ state: replay(m.setup, byMatch.get(m.id) ?? []), side });
+    return {
+      id: m.id,
+      opponent: m.setup[opp].name,
+      playedAt: m.playedAt,
+      status: m.status,
+      sets: m.summary ? `${m.summary.setsWon[side]}–${m.summary.setsWon[opp]}` : "0–0",
+    };
+  });
+  return { team: t, players, matches: list, report: buildReport(inputs) };
+}

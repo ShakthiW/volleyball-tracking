@@ -10,6 +10,7 @@ import { Court, type Arrow, type Gesture, type Token, type TokenMark } from "./C
 import { RallyList } from "./RallyList";
 import { SetSetup } from "./SetSetup";
 import { StatsView } from "./StatsView";
+import { TimeoutCard } from "./TimeoutCard";
 import { useMatchLog, useWakeLock, type SyncState } from "./useMatchLog";
 
 type View = "court" | "rallies" | "stats";
@@ -52,6 +53,7 @@ export function LiveMatch({ matchId, setup, colors, initialEvents, savedCount }:
   const [view, setView] = useState<View>("court");
   const [flip, setFlip] = useState(false);
   const [menu, setMenu] = useState(false);
+  const [timeoutBy, setTimeoutBy] = useState<Side | null>(null);
   const [subFor, setSubFor] = useState<string | null>(null);
 
   const phase = phaseOf(state);
@@ -255,7 +257,12 @@ export function LiveMatch({ matchId, setup, colors, initialEvents, savedCount }:
         <div className="min-h-0 flex-1">
           <SetSetup setup={setup} setNo={phase.set} previous={prev?.lineups} defaultServer={prev ? other(prev.firstServer) : "home"} colors={colors} onStart={(lineups: Record<Side, Lineup>, firstServer: Side) => push([{ type: "set_start", set: phase.set, lineups, firstServer }])} />
         </div>
-        {menu && <Menu onClose={() => setMenu(false)} state={state} names={names} push={push} flip={flip} setFlip={setFlip} />}
+        {menu && <Menu onClose={() => setMenu(false)} state={state} names={names} push={push} flip={flip} setFlip={setFlip} onTimeout={setTimeoutBy} />}
+      {timeoutBy && (
+        <Overlay title="Timeout card" onClose={() => setTimeoutBy(null)}>
+          <TimeoutCard state={state} caller={timeoutBy} names={names} />
+        </Overlay>
+      )}
       </Shell>
     );
   }
@@ -267,7 +274,7 @@ export function LiveMatch({ matchId, setup, colors, initialEvents, savedCount }:
         {view === "court" && (
           <Court tokens={tokens} arrows={arrows} ghosts={ghosts} ball={ball} flip={flip} colors={colors} names={names} onGesture={onGesture} />
         )}
-        {view === "rallies" && <RallyList state={state} names={names} />}
+        {view === "rallies" && <RallyList state={state} names={names} colors={colors} />}
         {view === "stats" && <StatsView state={state} names={names} colors={colors} />}
       </div>
       {view === "court" && (
@@ -288,7 +295,12 @@ export function LiveMatch({ matchId, setup, colors, initialEvents, savedCount }:
         />
       )}
       <ViewTabs view={view} setView={setView} />
-      {menu && <Menu onClose={() => setMenu(false)} state={state} names={names} push={push} flip={flip} setFlip={setFlip} />}
+      {menu && <Menu onClose={() => setMenu(false)} state={state} names={names} push={push} flip={flip} setFlip={setFlip} onTimeout={setTimeoutBy} />}
+      {timeoutBy && (
+        <Overlay title="Timeout card" onClose={() => setTimeoutBy(null)}>
+          <TimeoutCard state={state} caller={timeoutBy} names={names} />
+        </Overlay>
+      )}
       {subFor && <SubSheet k={subFor} state={state} names={names} onClose={() => setSubFor(null)} push={push} />}
     </Shell>
   );
@@ -506,7 +518,7 @@ function Overlay({ children, onClose, title }: { children: React.ReactNode; onCl
   );
 }
 
-function Menu({ onClose, state, names, push, flip, setFlip }: { onClose: () => void; state: MatchState; names: Record<Side, string>; push: (i: EventInput[]) => void; flip: boolean; setFlip: (f: boolean) => void }) {
+function Menu({ onClose, state, names, push, flip, setFlip, onTimeout }: { onClose: () => void; state: MatchState; names: Record<Side, string>; push: (i: EventInput[]) => void; flip: boolean; setFlip: (f: boolean) => void; onTimeout: (s: Side) => void }) {
   const set = currentSet(state);
   const live = !!state.rally;
   const b = "min-h-12 w-full rounded-lg border border-line px-3 text-left font-semibold active:bg-bg disabled:opacity-40";
@@ -524,7 +536,7 @@ function Menu({ onClose, state, names, push, flip, setFlip }: { onClose: () => v
         <p className="pt-2 text-sm font-semibold text-muted">Timeouts this set</p>
         <div className="grid grid-cols-2 gap-2">
           {SIDES.map((s) => (
-            <button key={s} disabled={!set || set.timeouts[s] >= state.setup.rules.timeoutsPerSet} className={b} onClick={() => { push([{ type: "timeout", side: s }]); onClose(); }}>
+            <button key={s} disabled={!set || set.timeouts[s] >= state.setup.rules.timeoutsPerSet} className={b} onClick={() => { push([{ type: "timeout", side: s }]); onClose(); onTimeout(s); }}>
               Timeout {names[s]} ({set?.timeouts[s] ?? 0}/{state.setup.rules.timeoutsPerSet})
             </button>
           ))}
