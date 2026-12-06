@@ -1,6 +1,7 @@
 // Scouting report for one team across many matches. Pure: give it replayed matches, get numbers and sentences back.
 import { zoneOf, shotDirection, type Direction } from "./court";
 import type { MatchState, Rally } from "./engine";
+import { startingSix } from "./replay";
 import { computeStats, type Dist, type PlayerStats, type RotSplit, type SetterStats, type TeamStats } from "./stats";
 import { other, type Grade, type Pt, type Side, type Tempo } from "./types";
 
@@ -53,8 +54,24 @@ export interface TeamReport {
   shots: Shot[];
   serves: Serve[];
   receives: Reception[];
+  /** time on court and plus/minus, by jersey */
+  court: Record<number, CourtTime>;
   /** when this team received: which of its passers the opponent served, and how they passed */
   servedAt: Record<number, number>;
+}
+
+/** A player's time on court: rallies played, and how the team did in them. */
+export interface CourtTime {
+  rallies: number;
+  sets: number;
+  won: number;
+  lost: number;
+  /** rallies on court when the team received, and the side-outs won */
+  soAtt: number;
+  soWon: number;
+  /** rallies on court when the team served, and the points won */
+  bpAtt: number;
+  bpWon: number;
 }
 
 export interface ReportInput {
@@ -95,6 +112,7 @@ export function buildReport(inputs: ReportInput[]): TeamReport {
     shots: [],
     serves: [],
     receives: [],
+    court: {},
     servedAt: {},
   };
 
@@ -138,11 +156,31 @@ export function buildReport(inputs: ReportInput[]): TeamReport {
       for (const [rot, d] of Object.entries(s.byRot)) addDist((into.byRot[Number(rot)] ??= {}), d);
     }
 
-    for (const set of state.sets)
+    for (const set of state.sets) {
+      const played = new Set<number>();
       for (const rally of set.rallies) {
         r.rallies++;
         walkRally(r, state, rally, side);
+        if (!rally.winner) continue;
+        const won = rally.winner === side;
+        const serving = rally.serving === side;
+        for (const { jersey } of startingSix(rally, side, set.lineups[side], state.setup.rules.liberoCanServe)) {
+          const c = (r.court[jersey] ??= { rallies: 0, sets: 0, won: 0, lost: 0, soAtt: 0, soWon: 0, bpAtt: 0, bpWon: 0 });
+          c.rallies++;
+          if (won) c.won++;
+          else c.lost++;
+          if (serving) {
+            c.bpAtt++;
+            if (won) c.bpWon++;
+          } else {
+            c.soAtt++;
+            if (won) c.soWon++;
+          }
+          played.add(jersey);
+        }
       }
+      for (const j of played) r.court[j].sets++;
+    }
   }
   return r;
 }

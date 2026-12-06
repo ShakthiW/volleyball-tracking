@@ -1,10 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { Bar, BarChart, CartesianGrid, LabelList, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Bar, BarChart, CartesianGrid, Cell, LabelList, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { CHART_SURFACE, SLOTS } from "@/lib/chart-colors";
 import { attackers, compare, LOWER_IS_BETTER, POINT_KINDS, pointsBy, rotations, runs, scoreFlow, type CompareRow } from "@/lib/engine/analytics";
 import type { MatchState } from "@/lib/engine/engine";
+import { plusMinus, type PlayerSource } from "@/lib/engine/player";
 import { SIDES, type Side } from "@/lib/engine/types";
 
 // Charts for one match, drawn on the dark match screen. Team series use teamSeries() colours; categories use
@@ -313,6 +314,50 @@ export function AttackChart({ state, side }: { state: MatchState; side: Side }) 
                 {i === parts.length - 1 && <LabelList dataKey="eff" position="right" fill={INK} fontSize={11} fontWeight={700} formatter={(v: unknown) => fmt(v as number | null)} />}
               </Bar>
             ))}
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
+    </ChartCard>
+  );
+}
+
+const signed = (v: number) => (v > 0 ? `+${v}` : v < 0 ? `−${-v}` : "0");
+
+/** Points won minus points lost while each player was on court: a diverging bar around zero. */
+export function PlusMinusChart({ source, names }: { source: PlayerSource; names: Record<number, string | null | undefined> }) {
+  const data = plusMinus(source).map((p) => ({ ...p, who: `#${p.jersey}`, label: signed(p.pm) }));
+  if (!data.length) return null;
+  const max = Math.max(1, ...data.map((d) => Math.abs(d.pm)));
+  const [up, down] = [SLOTS[0], SLOTS[1]];
+  return (
+    <ChartCard title="Plus/minus" sub="Points won minus points lost while each player was on court, liberos included.">
+      <Legend items={[["Team ahead with them on", up], ["Team behind", down]]} />
+      <div style={{ height: data.length * 30 + 10 }}>
+        <ResponsiveContainer width="100%" height="100%">
+          <BarChart data={data} layout="vertical" margin={{ top: 0, right: 34, bottom: 0, left: -12 }} barCategoryGap={5}>
+            <XAxis type="number" hide domain={[-max, max]} />
+            <YAxis type="category" dataKey="who" tick={{ ...tick, fill: INK, fontWeight: 700, fontSize: 12 }} tickLine={false} axisLine={false} width={44} />
+            <ReferenceLine x={0} stroke="rgba(255,255,255,0.35)" />
+            <Tooltip
+              cursor={{ fill: "rgba(255,255,255,0.06)", stroke: "none" }}
+              content={({ active, payload }) => {
+                const d = payload?.[0]?.payload as (typeof data)[number] | undefined;
+                if (!active || !d) return null;
+                return (
+                  <Tip>
+                    <p className="font-bold">{d.who}{names[d.jersey] ? ` ${names[d.jersey]}` : ""} · {d.label}</p>
+                    <p>{d.rallies} rallies on court in {d.sets} set{d.sets === 1 ? "" : "s"}</p>
+                    <p className="text-[#9fb0cc]">{d.won} won, {d.lost} lost</p>
+                  </Tip>
+                );
+              }}
+            />
+            <Bar dataKey="pm" radius={4} isAnimationActive={false}>
+              {data.map((d) => (
+                <Cell key={d.jersey} fill={d.pm >= 0 ? up : down} />
+              ))}
+              <LabelList dataKey="label" position="right" fill={INK} fontSize={11} fontWeight={800} />
+            </Bar>
           </BarChart>
         </ResponsiveContainer>
       </div>

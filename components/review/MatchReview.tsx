@@ -8,19 +8,11 @@ import { describeTouch, REASON } from "@/components/live/describe";
 import type { Controls, View } from "@/components/replay/ReplayScene";
 import { replay as replayMatch } from "@/lib/engine/engine";
 import { buildReplay, roleMap, type Replay } from "@/lib/engine/replay";
-import { allRallies, frameAt, matches, stepCount, type RallyFilter } from "@/lib/engine/review";
+import { allRallies, focusStep, frameAt, matchesQuery, NO_QUERY, queryCount, stepCount, type RallyQuery } from "@/lib/engine/review";
 import type { MatchEvent, MatchSetup, Side } from "@/lib/engine/types";
+import { describeQuery, FilterSheet } from "./FilterSheet";
 import { RallyDiagram } from "./RallyDiagram";
 
-const FILTERS: [RallyFilter, string][] = [
-  ["all", "All rallies"],
-  ["home", "Won by home"],
-  ["away", "Won by away"],
-  ["kill", "Kills"],
-  ["ace", "Aces"],
-  ["block", "Blocks"],
-  ["error", "Errors"],
-];
 const STEP_MS = 1100;
 /** pause on the final point before the next rally starts, when playing on in 3D */
 const BETWEEN_RALLIES_MS = 900;
@@ -44,8 +36,10 @@ export function MatchReview({ matchId, setup, events, colors, start }: { matchId
   const state = useMemo(() => replayMatch(setup, events), [setup, events]);
   const everything = useMemo(() => allRallies(state), [state]);
   const names = { home: setup.home.name, away: setup.away.name };
-  const [filter, setFilter] = useState<RallyFilter>("all");
-  const list = useMemo(() => everything.filter((r) => matches(r.rally, filter)), [everything, filter]);
+  const [query, setQuery] = useState<RallyQuery>(NO_QUERY);
+  const [filtering, setFiltering] = useState(false);
+  const list = useMemo(() => everything.filter((r) => matchesQuery(state, r, query)), [everything, state, query]);
+  const countFor = useCallback((q: RallyQuery) => everything.filter((r) => matchesQuery(state, r, q)).length, [everything, state]);
   const [pos, setPos] = useState(() => {
     const i = start ? everything.findIndex((r) => r.set === start.set && r.i === start.rally - 1) : -1;
     return { rally: Math.max(0, i), step: 0 };
@@ -61,12 +55,13 @@ export function MatchReview({ matchId, setup, events, colors, start }: { matchId
   const steps = cur ? stepCount(cur.rally) : 0;
   const frame = useMemo(() => (cur && rp ? frameAt(rp, cur.rally, pos.step) : null), [cur, rp, pos.step]);
 
+  // a rally opens on the filtered player's touch, otherwise at the serve
   const go = useCallback(
-    (rally: number, step = 0) => {
+    (rally: number, step?: number) => {
       const r = Math.max(0, Math.min(list.length - 1, rally));
-      setPos({ rally: r, step });
+      setPos({ rally: r, step: step ?? (list[r] ? focusStep(list[r].rally, query) : 0) });
     },
-    [list.length],
+    [list, query],
   );
   const nextStep = useCallback(() => {
     if (pos.step < steps - 1) setPos((p) => ({ ...p, step: p.step + 1 }));
@@ -243,31 +238,44 @@ export function MatchReview({ matchId, setup, events, colors, start }: { matchId
             );
           })}
         </div>
-        <label className="relative shrink-0">
-          <span className="sr-only">Show</span>
-          <select
-            value={filter}
-            onChange={(e) => {
+        <button
+          onClick={() => {
+            setPlaying(false);
+            clearTimeout(advance.current ?? undefined);
+            setFiltering(true);
+          }}
+          className={`flex min-h-10 shrink-0 items-center gap-1.5 rounded-lg px-3 text-sm font-bold transition-colors duration-150 ${queryCount(query) ? "bg-ball text-navy" : "bg-white/10 active:bg-white/20"}`}
+          aria-label={queryCount(query) ? `Filters, ${queryCount(query)} on` : "Filter rallies"}
+        >
+          <Icon name="filter" size={16} />
+          Filter
+          {queryCount(query) > 0 && <span className="grid h-5 min-w-5 place-items-center rounded-full bg-navy px-1 text-[11px] text-white">{queryCount(query)}</span>}
+        </button>
+      </div>
+
+      {queryCount(query) > 0 && (
+        <div className="flex items-center gap-2 border-b border-white/10 bg-navy/60 px-3 py-1.5 text-sm">
+          <p className="min-w-0 flex-1 truncate font-semibold">
+            <span className="text-ball">{list.length}</span> <span className="text-[#cfdcff]">·</span> {describeQuery(query, state, names)}
+          </p>
+          <button
+            onClick={() => {
               setPlaying(false);
-              clearTimeout(advance.current ?? undefined);
-              setFilter(e.target.value as RallyFilter);
+              setQuery(NO_QUERY);
               setPos({ rally: 0, step: 0 });
             }}
-            className={`min-h-10 w-[7.5rem] appearance-none truncate rounded-lg py-0 pl-8 pr-2 text-sm font-bold ${filter === "all" ? "bg-white/10" : "bg-ball text-navy"}`}
+            className="min-h-9 shrink-0 rounded-lg px-2 text-xs font-bold text-[#cfdcff] underline active:bg-white/15"
           >
-            {FILTERS.map(([v, l]) => (
-              <option key={v} value={v}>{v === "home" ? `Won by ${names.home}` : v === "away" ? `Won by ${names.away}` : l}</option>
-            ))}
-          </select>
-          <Icon name="filter" size={16} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2" />
-        </label>
-      </div>
+            Clear
+          </button>
+        </div>
+      )}
 
       {!cur || !frame ? (
         <div className="grid flex-1 place-items-center p-6 text-center">
           <div>
             <p className="font-display text-2xl font-bold">{everything.length ? "No rallies match this filter" : "No rallies yet"}</p>
-            <p className="mt-1 text-[#cfdcff]">{everything.length ? "Pick another filter above." : "Rallies appear here once they are scouted."}</p>
+            <p className="mt-1 text-[#cfdcff]">{everything.length ? "Change or clear the filters above." : "Rallies appear here once they are scouted."}</p>
           </div>
         </div>
       ) : (
@@ -318,7 +326,7 @@ export function MatchReview({ matchId, setup, events, colors, start }: { matchId
           <section aria-live="polite" className="border-t border-white/10 bg-navy px-3 pt-2">
             <p className="text-xs font-semibold text-[#9fb0cc]">
               Rally {cur.i + 1} of set {cur.set}
-              {filter !== "all" && ` · ${pos.rally + 1} of ${list.length} shown`} · step {pos.step + 1} of {steps}
+              {queryCount(query) > 0 && ` · ${pos.rally + 1} of ${list.length} found`} · step {pos.step + 1} of {steps}
             </p>
             <p className="min-h-12 py-1 font-semibold leading-snug">{stepLabel(cur.rally, pos.step, names)}</p>
             <ol className="flex gap-1.5 overflow-x-auto pb-2" aria-label="Touches in this rally">
@@ -360,6 +368,22 @@ export function MatchReview({ matchId, setup, events, colors, start }: { matchId
             <Ctl icon="last" label="Next rally" onClick={byHand(() => go(pos.rally + 1))} disabled={pos.rally === list.length - 1} />
           </nav>
         </>
+      )}
+
+      {filtering && (
+        <FilterSheet
+          state={state}
+          names={names}
+          query={query}
+          count={countFor}
+          onClose={() => setFiltering(false)}
+          onApply={(q) => {
+            setFiltering(false);
+            setQuery(q);
+            const first = everything.filter((r) => matchesQuery(state, r, q))[0];
+            setPos({ rally: 0, step: first ? focusStep(first.rally, q) : 0 });
+          }}
+        />
       )}
 
     </div>

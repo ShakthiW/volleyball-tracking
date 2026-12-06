@@ -59,7 +59,8 @@ const smooth = (u: number) => u * u * (3 - 2 * u);
 const lerp = (a: number, b: number, u: number) => a + (b - a) * u;
 
 /** The six players on court at the start of the rally, with the libero in for a back-row middle. */
-function startingSix(rally: Rally, side: Side, lineup: Lineup, liberoCanServe: boolean) {
+/** The six on court for a team when a rally starts, with the libero in for the player they replace. */
+export function startingSix(rally: Rally, side: Side, lineup: Lineup, liberoCanServe: boolean) {
   const lib = lineup.liberos[0];
   return rally.rot[side].map((jersey, slot) => {
     const backRow = slot === 0 || slot === 4 || slot === 5;

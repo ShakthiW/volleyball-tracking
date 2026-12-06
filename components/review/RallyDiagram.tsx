@@ -61,7 +61,12 @@ export function RallyDiagram({ frame, colors, label, roles }: { frame: Frame; co
               {p.jersey}
             </text>
             {roles?.[p.key] && <RoleBadge x={10} y={10} r={6.5} letter={roles[p.key]!} />}
-            {p.up && <text y={-19} textAnchor="middle" fontSize={10} fontWeight={800} fill="#fff">JUMP</text>}
+            {/* in the air (jumping to attack, block or serve): a small caret, which stays legible when blockers stand together */}
+            {p.up && (
+              <path d="M-5,-17 L0,-23 L5,-17Z" fill="#fff" stroke="#0d1b33" strokeWidth={1}>
+                <title>In the air</title>
+              </path>
+            )}
           </g>
         );
       })}

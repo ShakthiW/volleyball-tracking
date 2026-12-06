@@ -1,5 +1,5 @@
 import { clamp, zoneOf } from "./court";
-import { directions, serveZones, type Reception, type Serve, type Shot } from "./report";
+import { directions, serveZones, type CourtTime, type Reception, type Serve, type Shot } from "./report";
 import { PASS_RATING, type PlayerStats } from "./stats";
 import type { Grade } from "./types";
 
@@ -10,6 +10,7 @@ export interface PlayerSource {
   shots: Shot[];
   serves: Serve[];
   receives: Reception[];
+  court: Record<number, CourtTime>;
 }
 
 export interface Rate {
@@ -110,19 +111,28 @@ export function playerDetail(src: PlayerSource, jersey: number) {
     },
     block: p?.block ?? { stuff: 0, touch: 0 },
     dig: p?.dig ?? { n: 0 },
+    court: src.court[jersey] ?? { rallies: 0, sets: 0, won: 0, lost: 0, soAtt: 0, soWon: 0, bpAtt: 0, bpWon: 0 },
   };
 }
 
 export type PlayerDetail = ReturnType<typeof playerDetail>;
 
-/** Players with anything to show, busiest first. */
+/** Players who played or touched the ball, busiest first. */
 export function activePlayers(src: PlayerSource): number[] {
   const load = (j: number) => {
     const p = src.players[j];
     return p ? p.attack.att + p.serve.att + p.receive.n + p.block.stuff + p.dig.n : 0;
   };
-  return Object.keys(src.players)
-    .map(Number)
-    .filter((j) => load(j) > 0)
-    .sort((a, b) => load(b) - load(a) || a - b);
+  const all = new Set([...Object.keys(src.players), ...Object.keys(src.court)].map(Number));
+  return [...all]
+    .filter((j) => load(j) > 0 || (src.court[j]?.rallies ?? 0) > 0)
+    .sort((a, b) => load(b) - load(a) || (src.court[b]?.rallies ?? 0) - (src.court[a]?.rallies ?? 0) || a - b);
+}
+
+/** Every player's plus/minus: points won minus points lost while they were on court, best first. */
+export function plusMinus(src: PlayerSource) {
+  return Object.entries(src.court)
+    .map(([j, c]) => ({ jersey: Number(j), pm: c.won - c.lost, ...c }))
+    .filter((c) => c.rallies > 0)
+    .sort((a, b) => b.pm - a.pm || b.rallies - a.rallies || a.jersey - b.jersey);
 }

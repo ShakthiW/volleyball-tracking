@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { ShotChart, ZoneMap } from "@/components/charts";
 import { lift, SLOTS } from "@/lib/chart-colors";
-import { activePlayers, ATTACK_ZONES, PASS_GRADES, playerDetail, SERVE_OUTCOMES, type PlayerSource, type Rate } from "@/lib/engine/player";
+import { activePlayers, ATTACK_ZONES, PASS_GRADES, playerDetail, SERVE_OUTCOMES, type PlayerDetail, type PlayerSource, type Rate } from "@/lib/engine/player";
 import type { Direction } from "@/lib/engine/court";
 
 // Pick a player, see their attacking, serving and passing. Drawn for the dark surface; on a light page it sits
@@ -75,6 +75,8 @@ export function PlayerAnalytics({ source, roster, color, label = "Player" }: { s
           </p>
         </div>
       </div>
+
+      {d.court.rallies > 0 && <CourtStrip c={d.court} />}
 
       <div className="mb-3 grid grid-cols-3 gap-1.5" role="tablist" aria-label="Skill">
         {(["attack", "serve", "pass"] as Tab[]).map((t) => (
@@ -252,5 +254,30 @@ function Stack({ total, parts }: { total: number; parts: [string, number, string
         ))}
       </ul>
     </>
+  );
+}
+
+/** Time on court and how the team did with this player out there. */
+function CourtStrip({ c }: { c: PlayerDetail["court"] }) {
+  const pm = c.won - c.lost;
+  const items: [string, string, string][] = [
+    [pm > 0 ? `+${pm}` : pm < 0 ? `−${-pm}` : "0", "Plus/minus", `${c.won} won, ${c.lost} lost`],
+    [String(c.rallies), "Rallies", `in ${c.sets} set${c.sets === 1 ? "" : "s"}`],
+    [c.soAtt ? `${Math.round((c.soWon / c.soAtt) * 100)}%` : "–", "Side-out", `${c.soWon} of ${c.soAtt}`],
+    [c.bpAtt ? `${Math.round((c.bpWon / c.bpAtt) * 100)}%` : "–", "Break point", `${c.bpWon} of ${c.bpAtt}`],
+  ];
+  return (
+    <section className="mb-3 rounded-xl bg-white/5 p-2.5" aria-label="With this player on court">
+      <p className="mb-1.5 text-xs font-semibold text-[#9fb0cc]">With them on court</p>
+      <dl className="grid grid-cols-4 gap-1 text-center">
+        {items.map(([v, l, sub]) => (
+          <div key={l}>
+            <dd className="font-display text-2xl font-extrabold leading-none tabular-nums">{v}</dd>
+            <dt className="mt-0.5 text-[11px] font-semibold leading-tight">{l}</dt>
+            <dd className="text-[10px] leading-tight text-[#9fb0cc]">{sub}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
   );
 }

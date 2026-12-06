@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { replay } from "./engine";
 import { buildReplay } from "./replay";
-import { allRallies, frameAt, matches, stepCount } from "./review";
+import { allRallies, focusStep, frameAt, matches, matchesQuery, NO_QUERY, stepCount } from "./review";
 import { makeEvent, RULES, type EventInput, type MatchSetup } from "./types";
 
 const setup: MatchSetup = {
@@ -62,5 +62,25 @@ describe("point-by-point review", () => {
     expect(matches(rallies[1].rally, "error")).toBe(true);
     expect(matches(rallies[1].rally, "away")).toBe(true);
     expect(matches(first, "error")).toBe(false);
+  });
+});
+
+describe("finding rallies", () => {
+  it("finds a player's touches, by skill and result", () => {
+    const [kill, err] = rallies;
+    const q = { ...NO_QUERY, player: { side: "home" as const, jersey: 8, skill: "attack" as const } };
+    expect(matchesQuery(state, kill, q)).toBe(true);
+    expect(matchesQuery(state, err, q)).toBe(false);
+    expect(matchesQuery(state, kill, { ...q, player: { ...q.player, result: "error" } })).toBe(false);
+    expect(matchesQuery(state, kill, { ...q, player: { ...q.player, result: "best" } })).toBe(true);
+    // opens on #8's attack, the fourth touch
+    expect(focusStep(kill.rally, q)).toBe(3);
+  });
+
+  it("filters by a team's rotation and combines with the outcome", () => {
+    const [kill] = rallies;
+    expect(matchesQuery(state, kill, { outcome: "kill", rotation: { side: "home", n: 1 } })).toBe(true);
+    expect(matchesQuery(state, kill, { outcome: "kill", rotation: { side: "home", n: 2 } })).toBe(false);
+    expect(matchesQuery(state, kill, { outcome: "ace" })).toBe(false);
   });
 });

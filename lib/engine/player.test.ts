@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { replay } from "./engine";
-import { activePlayers, playerDetail } from "./player";
+import { activePlayers, playerDetail, plusMinus } from "./player";
 import { buildReport } from "./report";
 import { makeEvent, RULES, type EventInput, type MatchSetup } from "./types";
 
@@ -58,5 +58,17 @@ describe("player analytics", () => {
     const d = playerDetail(home, 11);
     expect(d.pass).toMatchObject({ n: 1, rating: 1 });
     expect(activePlayers(home)[0]).toBe(8);
+  });
+});
+
+describe("time on court", () => {
+  it("counts rallies and plus/minus for everyone on court", () => {
+    // home won 2 of 3 rallies: received once (sided out), served twice (won 1)
+    const d = playerDetail(home, 3);
+    expect(d.court).toEqual({ rallies: 3, sets: 1, won: 2, lost: 1, soAtt: 1, soWon: 1, bpAtt: 2, bpWon: 1 });
+    const pm = plusMinus(home);
+    expect(pm).toHaveLength(6);
+    expect(pm.every((p) => p.pm === 1)).toBe(true);
+    expect(plusMinus(away)[0].pm).toBe(-1);
   });
 });

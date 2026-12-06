@@ -1,8 +1,8 @@
 // Point-by-point review: one rally at a time, one touch at a time. Each step is a still frame of the same timeline
 // the 3D replay plays (see ./replay), so the 2D diagram and the 3D view always agree.
-import type { MatchState, Rally } from "./engine";
+import { rotationNumber, type MatchState, type Rally } from "./engine";
 import { actorAt, ballAt, type Replay } from "./replay";
-import type { Pt, Side } from "./types";
+import type { Pt, Side, Skill } from "./types";
 
 export interface RallyRef {
   set: number;
@@ -74,3 +74,46 @@ export function matches(r: Rally, f: RallyFilter): boolean {
       return r.reason === f;
   }
 }
+
+// ---------- finding rallies: outcome, a player's touches, a rotation ----------
+
+/** A player's touch to look for: any touch, or one skill, optionally only its best (#) or error (=) result. */
+export interface PlayerQuery {
+  side: Side;
+  jersey: number;
+  skill?: Skill;
+  result?: "best" | "error";
+}
+
+export interface RallyQuery {
+  outcome: RallyFilter;
+  player?: PlayerQuery;
+  /** a team's rotation (1 = setter in P1) when the rally started */
+  rotation?: { side: Side; n: number };
+}
+
+export const NO_QUERY: RallyQuery = { outcome: "all" };
+
+/** The player's touches in a rally that the query asks for. Receive covers digs too only when asked for "dig". */
+const playerTouches = (r: Rally, q: PlayerQuery) =>
+  r.touches
+    .map((t, i) => ({ t, i }))
+    .filter(({ t }) => t.side === q.side && t.jersey === q.jersey && (!q.skill || t.skill === q.skill) && (!q.result || t.grade === (q.result === "best" ? "#" : "=")));
+
+export function matchesQuery(state: MatchState, ref: RallyRef, q: RallyQuery): boolean {
+  if (!matches(ref.rally, q.outcome)) return false;
+  if (q.player && !playerTouches(ref.rally, q.player).length) return false;
+  if (q.rotation) {
+    const { side, n } = q.rotation;
+    if (rotationNumber(state.setup, side, ref.rally.rot[side], state.sets[ref.set - 1].lineups[side]) !== n) return false;
+  }
+  return true;
+}
+
+/** Where to open a rally: on the asked-for player's first matching touch, otherwise at the serve. */
+export function focusStep(r: Rally, q: RallyQuery): number {
+  return q.player ? (playerTouches(r, q.player)[0]?.i ?? 0) : 0;
+}
+
+/** How many filters are switched on, for the filter button's badge. */
+export const queryCount = (q: RallyQuery) => (q.outcome !== "all" ? 1 : 0) + (q.player ? 1 : 0) + (q.rotation ? 1 : 0);
