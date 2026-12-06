@@ -8,6 +8,8 @@ import { auth } from "@/lib/auth";
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const isAuthPage = pathname === "/sign-in" || pathname === "/sign-up";
+  // the offline page holds no data: the service worker fetches it at install, signed in or not
+  if (pathname === "/offline") return NextResponse.next();
   const hasSession = !!getSessionCookie(request);
   if (!hasSession && !isAuthPage) {
     const url = new URL("/sign-in", request.url);
@@ -36,5 +38,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!api|_next/static|_next/image|favicon.ico|.*\\.(?:png|svg|jpg|webp|ico|txt|webmanifest)$).*)"],
+  matcher: ["/((?!api|_next/static|_next/image|favicon.ico|sw\\.js|.*\\.(?:png|svg|jpg|webp|ico|txt|webmanifest)$).*)"],
 };

@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { use, useEffect, useState } from "react";
+import { useOffline } from "next/offline";
 import { browser } from "react-dom";
 import { loadEvents } from "@/app/actions";
 import type { MatchEvent, MatchSetup, Side } from "@/lib/engine/types";
 import { LiveMatch } from "./LiveMatch";
-import { readLocal, writeLocal } from "./localLog";
+import { readLocal, rememberMatch, writeLocal } from "./localLog";
 
 interface Props {
   matchId: string;
@@ -34,6 +35,8 @@ export function LiveMatchLoader({ matchId, setup, colors, eventCount, lastEventI
   const [start] = useState(() => plan(readLocal(matchId), eventCount, lastEventId));
   const [events, setEvents] = useState<MatchEvent[] | null>("events" in start ? start.events : null);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => rememberMatch(matchId, setup.home.name, setup.away.name), [matchId, setup]);
 
   useEffect(() => {
     if ("events" in start) return;
@@ -70,5 +73,11 @@ export function LiveMatchLoader({ matchId, setup, colors, eventCount, lastEventI
 }
 
 export function MatchLoading() {
-  return <div className="fixed inset-0 flex items-center justify-center bg-fzd font-display text-2xl font-bold text-white">Loading match…</div>;
+  const offline = useOffline();
+  return (
+    <div className="fixed inset-0 flex flex-col items-center justify-center gap-2 bg-fzd p-6 text-center text-white">
+      <p className="font-display text-2xl font-bold">{offline ? "Waiting for a connection…" : "Loading match…"}</p>
+      {offline && <p className="text-[#cfdcff]">This phone does not have the newest rallies of this match yet. It loads as soon as you are back online.</p>}
+    </div>
+  );
 }

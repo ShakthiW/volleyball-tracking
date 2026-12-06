@@ -257,7 +257,7 @@ export function LiveMatch({ matchId, setup, colors, initialEvents, savedCount }:
         <div className="min-h-0 flex-1">
           <SetSetup setup={setup} setNo={phase.set} previous={prev?.lineups} defaultServer={prev ? other(prev.firstServer) : "home"} colors={colors} onStart={(lineups: Record<Side, Lineup>, firstServer: Side) => push([{ type: "set_start", set: phase.set, lineups, firstServer }])} />
         </div>
-        {menu && <Menu onClose={() => setMenu(false)} state={state} names={names} push={push} flip={flip} setFlip={setFlip} onTimeout={setTimeoutBy} />}
+        {menu && <Menu matchId={matchId} onClose={() => setMenu(false)} state={state} names={names} push={push} flip={flip} setFlip={setFlip} onTimeout={setTimeoutBy} />}
       {timeoutBy && (
         <Overlay title="Timeout card" onClose={() => setTimeoutBy(null)}>
           <TimeoutCard state={state} caller={timeoutBy} names={names} />
@@ -295,7 +295,7 @@ export function LiveMatch({ matchId, setup, colors, initialEvents, savedCount }:
         />
       )}
       <ViewTabs view={view} setView={setView} />
-      {menu && <Menu onClose={() => setMenu(false)} state={state} names={names} push={push} flip={flip} setFlip={setFlip} onTimeout={setTimeoutBy} />}
+      {menu && <Menu matchId={matchId} onClose={() => setMenu(false)} state={state} names={names} push={push} flip={flip} setFlip={setFlip} onTimeout={setTimeoutBy} />}
       {timeoutBy && (
         <Overlay title="Timeout card" onClose={() => setTimeoutBy(null)}>
           <TimeoutCard state={state} caller={timeoutBy} names={names} />
@@ -518,7 +518,7 @@ function Overlay({ children, onClose, title }: { children: React.ReactNode; onCl
   );
 }
 
-function Menu({ onClose, state, names, push, flip, setFlip, onTimeout }: { onClose: () => void; state: MatchState; names: Record<Side, string>; push: (i: EventInput[]) => void; flip: boolean; setFlip: (f: boolean) => void; onTimeout: (s: Side) => void }) {
+function Menu({ matchId, onClose, state, names, push, flip, setFlip, onTimeout }: { matchId: string; onClose: () => void; state: MatchState; names: Record<Side, string>; push: (i: EventInput[]) => void; flip: boolean; setFlip: (f: boolean) => void; onTimeout: (s: Side) => void }) {
   const set = currentSet(state);
   const live = !!state.rally;
   const b = "min-h-12 w-full rounded-lg border border-line px-3 text-left font-semibold active:bg-bg disabled:opacity-40";
@@ -543,6 +543,8 @@ function Menu({ onClose, state, names, push, flip, setFlip, onTimeout }: { onClo
         </div>
         <button className={b} onClick={() => { setFlip(!flip); onClose(); }}>Flip court ({flip ? names.away : names.home} at the bottom now)</button>
         <p className="pt-1 text-sm text-muted">Substitution: press and hold a player on the court.</p>
+        <a href={`/export/match/${matchId}`} download className={`${b} flex items-center`}>Download every touch (CSV)</a>
+        <p className="text-xs text-muted">Includes the rallies already saved to the server.</p>
       </div>
     </Overlay>
   );

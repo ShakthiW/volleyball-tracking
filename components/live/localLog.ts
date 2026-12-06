@@ -41,3 +41,30 @@ export function writeLocal(id: string, events: MatchEvent[]) {
     }
   }
 }
+
+const NAMES = "courtside:names";
+export type SavedMatch = { id: string; home: string; away: string };
+
+/** Remember which teams a match on this phone is between, for the offline page. */
+export function rememberMatch(id: string, home: string, away: string) {
+  try {
+    const keep = new Set(recent());
+    const all = { ...(JSON.parse(localStorage.getItem(NAMES) ?? "{}") as Record<string, [string, string]>), [id]: [home, away] };
+    for (const k of Object.keys(all)) if (k !== id && !keep.has(k)) delete all[k];
+    localStorage.setItem(NAMES, JSON.stringify(all));
+  } catch {
+    // storage full or blocked: the offline page just lists fewer matches
+  }
+}
+
+/** Matches kept on this phone, most recently opened first. */
+export function savedMatches(): SavedMatch[] {
+  try {
+    const names = JSON.parse(localStorage.getItem(NAMES) ?? "{}") as Record<string, [string, string]>;
+    return recent()
+      .filter((id) => names[id])
+      .map((id) => ({ id, home: names[id][0], away: names[id][1] }));
+  } catch {
+    return [];
+  }
+}

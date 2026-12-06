@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { Big, DistBar, Legend, ROLE_COLORS, ShotChart, ZoneMap } from "@/components/charts";
+import { PrintButton } from "@/components/PrintButton";
 import { Card, Skeleton } from "@/components/ui";
 import { getTeamReport } from "@/lib/data";
 import { directions, insights, serveZones, share, type Shot } from "@/lib/engine/report";
@@ -41,7 +42,7 @@ async function Report({ params }: { params: Promise<{ id: string }> }) {
 
   return (
     <>
-      <Link href={`/teams/${team.id}`} className="mb-3 inline-flex min-h-11 items-center font-semibold text-fz">‹ {team.name}</Link>
+      <Link href={`/teams/${team.id}`} className="mb-3 inline-flex min-h-11 items-center font-semibold text-fz print:hidden">‹ {team.name}</Link>
       <div className="mb-1 flex items-center gap-3">
         <span className="h-8 w-8 shrink-0 rounded-full border-2 border-white shadow" style={{ background: team.color }} />
         <h1 className="font-display text-[34px] font-extrabold leading-none tracking-tight">{team.isOwn ? "Season report" : "Scouting report"}</h1>
@@ -49,6 +50,12 @@ async function Report({ params }: { params: Promise<{ id: string }> }) {
       <p className="mb-4 text-muted">
         {team.name} · {r.matches} match{r.matches === 1 ? "" : "es"} · won {r.won}, lost {r.lost} · sets {r.sets.won}–{r.sets.lost} · {r.rallies} rallies
       </p>
+      {r.rallies > 0 && (
+        <div className="mb-4 grid grid-cols-2 gap-2 print:hidden">
+          <PrintButton className="min-h-11 rounded-lg bg-navy px-3 text-sm font-semibold text-white" />
+          <a href={`/export/team/${team.id}`} download className="flex min-h-11 items-center justify-center rounded-lg border border-line bg-surface px-3 text-sm font-semibold">Player stats (CSV)</a>
+        </div>
+      )}
 
       {!r.rallies ? (
         <div className="rounded-xl border border-dashed border-line p-6 text-center">
@@ -129,7 +136,7 @@ async function Report({ params }: { params: Promise<{ id: string }> }) {
               {Object.entries(r.setters).map(([j, s]) => {
                 const tg = r.setterTargets[Number(j)];
                 return (
-                  <Card key={j} className="mb-3">
+                  <Card key={j} className="mb-3 break-inside-avoid">
                     <p className="mb-2 font-semibold">{name(Number(j))} · {s.total} sets</p>
                     <p className="mb-1 text-xs font-bold uppercase tracking-wide text-muted">By role</p>
                     <DistBar label="Good pass" d={s.byPass.good} />
@@ -144,7 +151,7 @@ async function Report({ params }: { params: Promise<{ id: string }> }) {
                         {Object.keys(tg.late).length > 0 && <DistBar label="Score 20+" d={tg.late} colors={{}} prefix="#" />}
                       </>
                     )}
-                    <details className="mt-3 text-sm">
+                    <details className="mt-3 text-sm print:hidden">
                       <summary className="min-h-11 cursor-pointer py-2 font-semibold text-fz">By rotation</summary>
                       {rots.filter((n) => s.byRot[n]).map((n) => <DistBar key={n} label={`Rotation ${n}`} d={s.byRot[n]} />)}
                     </details>
@@ -155,8 +162,8 @@ async function Report({ params }: { params: Promise<{ id: string }> }) {
           )}
 
           <H2>Serve and receive</H2>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
+          <div className="grid gap-4 sm:grid-cols-2 print:grid-cols-2">
+            <div className="break-inside-avoid">
               <p className="mb-1 font-semibold">Where their serves land</p>
               <ZoneMap counts={serveZones(r.serves)} label="Share of serves landing in each zone" />
               <table className="mt-3 w-full text-sm">
@@ -168,7 +175,7 @@ async function Report({ params }: { params: Promise<{ id: string }> }) {
                 </tbody>
               </table>
             </div>
-            <div>
+            <div className="break-inside-avoid">
               <p className="mb-1 font-semibold">Their passers</p>
               <table className="w-full text-sm">
                 <thead className="text-xs text-muted"><tr><th className="py-1 text-left">Passer</th><th className={th}>Served</th><th className={th}>Rating</th><th className={th}>Errors</th></tr></thead>

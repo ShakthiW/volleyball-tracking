@@ -1,23 +1,25 @@
 import "server-only";
-import { and, asc, desc, eq, or, sql } from "drizzle-orm";
+import { createHash } from "node:crypto";
+import { and, asc, desc, eq, isNull, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { cacheLife, cacheTag } from "next/cache";
 import { notFound } from "next/navigation";
-import { requireUser } from "@/lib/auth";
+import { canEdit, requireScope } from "@/lib/auth";
 import { isUuid, tags } from "@/lib/cache-tags";
-import { db } from "@/lib/db";
+import { db, schema } from "@/lib/db";
 import { match, matchEvent, player, team } from "@/lib/db/schema";
 import { replay } from "@/lib/engine/engine";
 import { buildReport, type ReportInput } from "@/lib/engine/report";
 import type { MatchEvent, Side } from "@/lib/engine/types";
 
-// Data access layer. Every read resolves the signed-in user from the session first, then passes the user id to a
-// cached function: the cache is keyed by that id, so one coach's data can never be served to another.
+// Data access layer. Every read resolves the club being viewed first (the coach's own, or one they were invited to;
+// see requireScope), then passes the owner's id to a cached function: the cache is keyed by that id, so one club's
+// data can never be served to another.
 // Cached reads are tagged per user, and the server actions that change them call updateTag().
 
 export async function listTeams() {
-  const u = await requireUser();
-  return teamsFor(u.id);
+  const s = await requireScope();
+  return teamsFor(s.ownerId);
 }
 
 async function teamsFor(userId: string) {
@@ -32,8 +34,8 @@ async function teamsFor(userId: string) {
 }
 
 export async function getTeam(id: string) {
-  const u = await requireUser();
-  const t = isUuid(id) ? await teamFor(u.id, id) : null;
+  const s = await requireScope();
+  const t = isUuid(id) ? await teamFor(s.ownerId, id) : null;
   if (!t) notFound();
   return t;
 }
@@ -50,8 +52,8 @@ async function teamFor(userId: string, id: string) {
 }
 
 export async function listMatches() {
-  const u = await requireUser();
-  return matchesFor(u.id);
+  const s = await requireScope();
+  return matchesFor(s.ownerId);
 }
 
 async function matchesFor(userId: string) {
@@ -74,7 +76,7 @@ const awayTeam = alias(team, "away_team");
  * Not cached: it must always reflect the latest saved rally.
  */
 export async function getMatch(id: string) {
-  const u = await requireUser();
+  const s = await requireScope();
   if (!isUuid(id)) notFound();
   const [m] = await db
     .select({
@@ -89,9 +91,24 @@ export async function getMatch(id: string) {
     .from(match)
     .leftJoin(homeTeam, eq(homeTeam.id, match.homeTeamId))
     .leftJoin(awayTeam, eq(awayTeam.id, match.awayTeamId))
-    .where(and(eq(match.id, id), eq(match.userId, u.id)));
+    .where(and(eq(match.id, id), eq(match.userId, s.ownerId)));
   if (!m) notFound();
-  return m;
+  return { ...m, canEdit: canEdit(s) };
+}
+
+/** A match with every event, for exports. Null when it is not in the club being viewed. */
+export async function getMatchExport(id: string) {
+  const s = await requireScope();
+  if (!isUuid(id)) return null;
+  const [m] = await db.select({ id: match.id, setup: match.setup, playedAt: match.playedAt }).from(match).where(and(eq(match.id, id), eq(match.userId, s.ownerId)));
+  if (!m) return null;
+  return { ...m, events: await readEvents(s.ownerId, id) };
+}
+
+/** A team report for exports. Null when the team is not in the club being viewed. */
+export async function getTeamExport(id: string) {
+  const s = await requireScope();
+  return isUuid(id) ? reportFor(s.ownerId, id) : null;
 }
 
 /** Events of one of the user's matches, from position `fromSeq` on. */
@@ -110,8 +127,8 @@ export async function readEvents(userId: string, matchId: string, fromSeq = 0): 
  * numbers. Three queries run together: the team with its roster, its matches, and those matches' events.
  */
 export async function getTeamReport(id: string) {
-  const u = await requireUser();
-  const r = isUuid(id) ? await reportFor(u.id, id) : null;
+  const s = await requireScope();
+  const r = isUuid(id) ? await reportFor(s.ownerId, id) : null;
   if (!r) notFound();
   return r;
 }
@@ -150,4 +167,45 @@ async function reportFor(userId: string, teamId: string) {
     };
   });
   return { team: t, players, matches: list, report: buildReport(inputs) };
+}
+
+// ---------- staff ----------
+
+/** Who can see the coach's own club, open invite links, and the other clubs the coach belongs to. Never cached: it
+ * is only shown on the account page, and must reflect changes at once. */
+export async function getStaffOverview() {
+  const s = await requireScope();
+  const me = s.user.id;
+  const now = new Date();
+  const [members, invites, clubs] = await Promise.all([
+    db
+      .select({ id: schema.user.id, name: schema.user.name, email: schema.user.email, role: schema.staff.role })
+      .from(schema.staff)
+      .innerJoin(schema.user, eq(schema.user.id, schema.staff.memberId))
+      .where(eq(schema.staff.ownerId, me))
+      .orderBy(asc(schema.user.name)),
+    db
+      .select({ id: schema.invite.id, role: schema.invite.role, expiresAt: schema.invite.expiresAt })
+      .from(schema.invite)
+      .where(and(eq(schema.invite.ownerId, me), isNull(schema.invite.usedBy), sql`${schema.invite.expiresAt} > ${now}`))
+      .orderBy(asc(schema.invite.createdAt)),
+    db
+      .select({ ownerId: schema.staff.ownerId, name: schema.user.name, role: schema.staff.role })
+      .from(schema.staff)
+      .innerJoin(schema.user, eq(schema.user.id, schema.staff.ownerId))
+      .where(eq(schema.staff.memberId, me))
+      .orderBy(asc(schema.user.name)),
+  ]);
+  return { scope: s, members, invites, clubs };
+}
+
+/** What an invite link offers, for the page that accepts it. */
+export async function getInvite(token: string) {
+  if (token.length > 64) return null;
+  const [i] = await db
+    .select({ ownerId: schema.invite.ownerId, ownerName: schema.user.name, role: schema.invite.role, expiresAt: schema.invite.expiresAt, usedBy: schema.invite.usedBy })
+    .from(schema.invite)
+    .innerJoin(schema.user, eq(schema.user.id, schema.invite.ownerId))
+    .where(eq(schema.invite.tokenHash, createHash("sha256").update(token).digest("base64url")));
+  return i ?? null;
 }

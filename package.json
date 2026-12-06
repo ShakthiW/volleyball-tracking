@@ -12,7 +12,8 @@
     "db:generate": "drizzle-kit generate",
     "typecheck": "tsc --noEmit",
     "db:seed-demo": "tsx scripts/seed-demo.ts",
-    "db:move": "tsx scripts/move-database.ts"
+    "db:move": "tsx scripts/move-database.ts",
+    "db:migrate": "drizzle-kit migrate"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.2.2",

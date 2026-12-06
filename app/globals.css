@@ -73,3 +73,32 @@ textarea {
     transition-duration: 1ms !important;
   }
 }
+
+/* Printing (and "Save as PDF") a report: no app chrome, true colours, and charts and tables kept whole on a page. */
+@media print {
+  @page {
+    margin: 12mm;
+  }
+  * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  body {
+    background: #fff;
+  }
+  nav[aria-label="Main"] {
+    display: none;
+  }
+  main {
+    max-width: none !important;
+    padding: 0 !important;
+  }
+  h2 {
+    break-after: avoid;
+  }
+  table,
+  svg,
+  li {
+    break-inside: avoid;
+  }
+}

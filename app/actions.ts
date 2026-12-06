@@ -3,7 +3,7 @@
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { updateTag } from "next/cache";
 import { redirect } from "next/navigation";
-import { requireUser } from "@/lib/auth";
+import { editorScope, requireScope } from "@/lib/auth";
 import { isUuid, tags } from "@/lib/cache-tags";
 import { readEvents } from "@/lib/data";
 import { db } from "@/lib/db";
@@ -12,16 +12,19 @@ import { POSITIONS, RULES, type MatchEvent, type MatchSetup, type Position } fro
 
 export type ActionResult<T = undefined> = { ok: true; data: T } | { ok: false; error: string };
 
+const VIEW_ONLY = { ok: false, error: "You have view-only access to this club." } as const;
+
 const clean = (v: unknown, max = 80) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 
-// Every action resolves the user from the session (a signed cookie, no database trip) and keeps its own
+// Every action resolves the club from the session (a signed cookie) and checks the coach may change it, then keeps its own
 // database work to as few sequential round trips as possible: the database can be far from the server.
 // updateTag() expires the user's cached lists and sends the refreshed page back in the same response.
 
 // ---------- teams ----------
 
 export async function saveTeam(input: { id?: string; name: string; shortName?: string; color?: string; isOwn?: boolean }): Promise<ActionResult<{ id: string }>> {
-  const u = await requireUser();
+  const s = await editorScope();
+  if (!s) return VIEW_ONLY;
   const name = clean(input.name);
   if (!name) return { ok: false, error: "Give the team a name." };
   const values = {
@@ -34,26 +37,28 @@ export async function saveTeam(input: { id?: string; name: string; shortName?: s
   let id = input.id;
   if (id) {
     if (!isUuid(id)) return { ok: false, error: "Unknown team." };
-    await db.update(team).set(values).where(and(eq(team.id, id), eq(team.userId, u.id)));
+    await db.update(team).set(values).where(and(eq(team.id, id), eq(team.userId, s.ownerId)));
   } else {
-    [{ id }] = await db.insert(team).values({ ...values, userId: u.id }).returning({ id: team.id });
+    [{ id }] = await db.insert(team).values({ ...values, userId: s.ownerId }).returning({ id: team.id });
   }
-  updateTag(tags.teams(u.id));
+  updateTag(tags.teams(s.ownerId));
   return { ok: true, data: { id: id! } };
 }
 
 export async function deleteTeam(id: string) {
-  const u = await requireUser();
+  const s = await editorScope();
+  if (!s) return;
   if (!isUuid(id)) return;
-  await db.delete(team).where(and(eq(team.id, id), eq(team.userId, u.id)));
-  updateTag(tags.teams(u.id));
+  await db.delete(team).where(and(eq(team.id, id), eq(team.userId, s.ownerId)));
+  updateTag(tags.teams(s.ownerId));
   redirect("/teams");
 }
 
 // ---------- players ----------
 
 export async function savePlayer(input: { id?: string; teamId: string; jersey: number; name?: string; position?: string | null }): Promise<ActionResult> {
-  const u = await requireUser();
+  const s = await editorScope();
+  if (!s) return VIEW_ONLY;
   if (!isUuid(input.teamId)) return { ok: false, error: "Unknown team." };
   const jersey = Math.trunc(Number(input.jersey));
   if (!Number.isFinite(jersey) || jersey < 0 || jersey > 99) return { ok: false, error: "Jersey must be 0–99." };
@@ -62,40 +67,42 @@ export async function savePlayer(input: { id?: string; teamId: string; jersey: n
   try {
     if (input.id) {
       if (!isUuid(input.id)) return { ok: false, error: "Unknown player." };
-      await db.update(player).set({ jersey, name, position }).where(and(eq(player.id, input.id), eq(player.userId, u.id)));
+      await db.update(player).set({ jersey, name, position }).where(and(eq(player.id, input.id), eq(player.userId, s.ownerId)));
     } else {
       // one statement: only inserts when the team belongs to this user
       const r = await db.execute(sql`
         insert into ${player} (team_id, user_id, jersey, name, position)
         select ${team.id}, ${team.userId}, ${jersey}, ${name}, ${position} from ${team}
-        where ${team.id} = ${input.teamId}::uuid and ${team.userId} = ${u.id}
+        where ${team.id} = ${input.teamId}::uuid and ${team.userId} = ${s.ownerId}
         returning id`);
       if (!r.rows.length) return { ok: false, error: "Unknown team." };
     }
   } catch {
     return { ok: false, error: `#${jersey} is already on this team.` };
   }
-  updateTag(tags.teams(u.id));
+  updateTag(tags.teams(s.ownerId));
   return { ok: true, data: undefined };
 }
 
 export async function deletePlayer(id: string) {
-  const u = await requireUser();
+  const s = await editorScope();
+  if (!s) return;
   if (!isUuid(id)) return;
-  await db.delete(player).where(and(eq(player.id, id), eq(player.userId, u.id)));
-  updateTag(tags.teams(u.id));
+  await db.delete(player).where(and(eq(player.id, id), eq(player.userId, s.ownerId)));
+  updateTag(tags.teams(s.ownerId));
 }
 
 // ---------- matches ----------
 
 export async function createMatch(input: { homeTeamId: string; awayTeamId: string; rules: string; venue?: string }): Promise<ActionResult<{ id: string }>> {
-  const u = await requireUser();
+  const s = await editorScope();
+  if (!s) return VIEW_ONLY;
   if (!isUuid(input.homeTeamId) || !isUuid(input.awayTeamId) || input.homeTeamId === input.awayTeamId)
     return { ok: false, error: "Pick two different teams." };
   const ids = [input.homeTeamId, input.awayTeamId];
   const [teams, players] = await Promise.all([
-    db.select().from(team).where(and(eq(team.userId, u.id), inArray(team.id, ids))),
-    db.select().from(player).where(and(eq(player.userId, u.id), inArray(player.teamId, ids))).orderBy(asc(player.jersey)),
+    db.select().from(team).where(and(eq(team.userId, s.ownerId), inArray(team.id, ids))),
+    db.select().from(player).where(and(eq(player.userId, s.ownerId), inArray(player.teamId, ids))).orderBy(asc(player.jersey)),
   ]);
   if (teams.length !== 2) return { ok: false, error: "Pick two of your teams." };
   const snap = (id: string) => ({
@@ -108,17 +115,18 @@ export async function createMatch(input: { homeTeamId: string; awayTeamId: strin
   const setup: MatchSetup = { home, away, rules: RULES[input.rules] ?? RULES.FIVB };
   const [{ id }] = await db
     .insert(match)
-    .values({ userId: u.id, homeTeamId: input.homeTeamId, awayTeamId: input.awayTeamId, setup, venue: clean(input.venue) || null })
+    .values({ userId: s.ownerId, homeTeamId: input.homeTeamId, awayTeamId: input.awayTeamId, setup, venue: clean(input.venue) || null })
     .returning({ id: match.id });
-  updateTag(tags.matches(u.id));
+  updateTag(tags.matches(s.ownerId));
   return { ok: true, data: { id } };
 }
 
 export async function deleteMatch(id: string) {
-  const u = await requireUser();
+  const s = await editorScope();
+  if (!s) return;
   if (!isUuid(id)) return;
-  await db.delete(match).where(and(eq(match.id, id), eq(match.userId, u.id)));
-  updateTag(tags.matches(u.id));
+  await db.delete(match).where(and(eq(match.id, id), eq(match.userId, s.ownerId)));
+  updateTag(tags.matches(s.ownerId));
   redirect("/");
 }
 
@@ -126,9 +134,9 @@ type Summary = { setsWon: { home: number; away: number }; sets: [number, number]
 
 /** Events the phone does not have yet, from position `fromSeq` on. */
 export async function loadEvents(matchId: string, fromSeq: number): Promise<ActionResult<MatchEvent[]>> {
-  const u = await requireUser();
+  const s = await requireScope();
   if (!isUuid(matchId) || !Number.isInteger(fromSeq) || fromSeq < 0) return { ok: false, error: "Bad request." };
-  return { ok: true, data: await readEvents(u.id, matchId, fromSeq) };
+  return { ok: true, data: await readEvents(s.ownerId, matchId, fromSeq) };
 }
 
 /**
@@ -136,7 +144,8 @@ export async function loadEvents(matchId: string, fromSeq: number): Promise<Acti
  * phone and duplicates are ignored. `fromSeq` is the position of events[0] in the match log.
  */
 export async function appendEvents(matchId: string, fromSeq: number, events: MatchEvent[], summary: Summary, finished: boolean): Promise<ActionResult<{ saved: number }>> {
-  const u = await requireUser();
+  const s = await editorScope();
+  if (!s) return VIEW_ONLY;
   if (!isUuid(matchId) || !Number.isInteger(fromSeq) || fromSeq < 0 || !Array.isArray(events) || events.length > 500) return { ok: false, error: "Bad request." };
   const rows = events
     .filter((e) => isUuid(e?.id) && typeof e.type === "string" && !Number.isNaN(Date.parse(e.t)))
@@ -149,14 +158,14 @@ export async function appendEvents(matchId: string, fromSeq: number, events: Mat
   // `old` sees the row as it was, so we know whether the score shown in match lists changed.
   const r = await db.execute<{ owned: number; inserted: number; changed: boolean }>(sql`
     with old as (
-      select summary, status from ${match} where id = ${matchId}::uuid and user_id = ${u.id}
+      select summary, status from ${match} where id = ${matchId}::uuid and user_id = ${s.ownerId}
     ), upd as (
       update ${match} set updated_at = now(), status = ${status}, summary = coalesce(${summaryJson}::jsonb, summary)
-      where id = ${matchId}::uuid and user_id = ${u.id}
+      where id = ${matchId}::uuid and user_id = ${s.ownerId}
       returning id
     ), ins as (
       insert into match_event (id, match_id, user_id, seq, type, payload, t)
-      select r.id, ${matchId}::uuid, ${u.id}, r.seq, r.type, r.payload, r.t
+      select r.id, ${matchId}::uuid, ${s.ownerId}, r.seq, r.type, r.payload, r.t
       from jsonb_to_recordset(${JSON.stringify(rows)}::jsonb) as r(id uuid, seq int, type text, payload jsonb, t timestamptz)
       where exists (select 1 from upd)
       on conflict (id) do nothing
@@ -169,6 +178,6 @@ export async function appendEvents(matchId: string, fromSeq: number, events: Mat
   const res = r.rows[0];
   if (!res?.owned) return { ok: false, error: "Match not found." };
   // only when a set or the match ended: the score in the match list changed
-  if (res.changed) updateTag(tags.matches(u.id));
+  if (res.changed) updateTag(tags.matches(s.ownerId));
   return { ok: true, data: { saved: res.inserted } };
 }

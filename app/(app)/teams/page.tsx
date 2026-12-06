@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { NewTeamForm } from "@/components/TeamForms";
+import { EditOnly } from "@/components/staff/EditOnly";
 import { PageTitle, Skeleton } from "@/components/ui";
 import { listTeams } from "@/lib/data";
 
@@ -10,7 +11,9 @@ export default function TeamsPage() {
   return (
     <>
       <PageTitle>Teams</PageTitle>
-      <NewTeamForm />
+      <EditOnly>
+        <NewTeamForm />
+      </EditOnly>
       <Suspense fallback={<Skeleton />}>
         <TeamList />
       </Suspense>

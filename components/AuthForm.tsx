@@ -51,9 +51,9 @@ export function AuthForm({ mode }: { mode: "sign-in" | "sign-up" }) {
       </Button>
       <p className="text-center text-sm text-muted">
         {mode === "sign-up" ? (
-          <>Already have an account? <Link className="font-semibold text-fz underline" href="/sign-in">Sign in</Link></>
+          <>Already have an account? <Link className="font-semibold text-fz underline" href={withNext("/sign-in", next)}>Sign in</Link></>
         ) : (
-          <>New here? <Link className="font-semibold text-fz underline" href="/sign-up">Create an account</Link></>
+          <>New here? <Link className="font-semibold text-fz underline" href={withNext("/sign-up", next)}>Create an account</Link></>
         )}
       </p>
     </form>
@@ -86,3 +86,6 @@ function CourtMark() {
     </svg>
   );
 }
+
+/** Keep the page the visitor was heading to (an invite link, say) when they switch between sign-in and sign-up. */
+const withNext = (path: string, next: string | null) => (next && next.startsWith("/") && !next.startsWith("//") ? `${path}?next=${encodeURIComponent(next)}` : path);

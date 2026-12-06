@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
+import { EditOnly } from "@/components/staff/EditOnly";
 import { PageTitle, Skeleton } from "@/components/ui";
 import { listMatches } from "@/lib/data";
 
@@ -10,9 +11,11 @@ export default function MatchesPage() {
     <>
       <PageTitle
         action={
-          <Link href="/matches/new" className="flex min-h-11 items-center rounded-lg bg-ball px-4 font-bold text-navy">
-            New match
-          </Link>
+          <EditOnly>
+            <Link href="/matches/new" className="flex min-h-11 items-center rounded-lg bg-ball px-4 font-bold text-navy">
+              New match
+            </Link>
+          </EditOnly>
         }
       >
         Matches
@@ -51,7 +54,7 @@ async function MatchList() {
                   </p>
                 </div>
                 <div className="text-right">
-                  <p className="font-display text-3xl font-extrabold tabular-nums">{sw.home}–{sw.away}</p>
+                  <p className="whitespace-nowrap font-display text-3xl font-extrabold tabular-nums">{sw.home}–{sw.away}</p>
                   <p className={`text-xs font-bold ${m.status === "live" ? "text-opp" : "text-muted"}`}>{m.status === "live" ? "LIVE" : "Final"}</p>
                 </div>
               </div>

@@ -86,7 +86,7 @@ export function ShotChart({ shots, color, tone = "dark", filters = true }: { sho
   return (
     <div>
       {filters && hitters.length > 1 && (
-        <div className="mb-2 flex flex-wrap gap-1.5">
+        <div className="mb-2 flex flex-wrap gap-1.5 print:hidden">
           <button aria-pressed={who === null} onClick={() => setWho(null)} className={chip(who === null, tone)}>All</button>
           {hitters.map((h) => (
             <button key={h} aria-pressed={who === h} onClick={() => setWho(h)} className={chip(who === h, tone)}>#{h}</button>
@@ -94,7 +94,7 @@ export function ShotChart({ shots, color, tone = "dark", filters = true }: { sho
         </div>
       )}
       {filters && shots.some((s) => !s.goodPass) && (
-        <div className="mb-2 flex flex-wrap gap-1.5">
+        <div className="mb-2 flex flex-wrap gap-1.5 print:hidden">
           {(["all", "good", "poor"] as const).map((v) => (
             <button key={v} aria-pressed={pass === v} onClick={() => setPass(v)} className={chip(pass === v, tone)}>
               {v === "all" ? "Any pass" : v === "good" ? "Good pass" : "Poor pass"}

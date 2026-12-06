@@ -1,5 +1,5 @@
 import { relations } from "drizzle-orm";
-import { boolean, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import type { MatchEvent, MatchSetup, Position } from "@/lib/engine/types";
 
 // ---------- Better Auth core tables (field names must match Better Auth's model) ----------
@@ -141,6 +141,44 @@ export const matchEvent = pgTable(
     createdAt: timestamp("created_at").notNull().defaultNow(),
   },
   (t) => [index("match_event_match_seq_idx").on(t.matchId, t.seq)],
+);
+
+// ---------- sharing with staff ----------
+
+export type StaffRole = "editor" | "viewer";
+
+/** A coach (owner) lets another account see their teams and matches; editors may also change them. */
+export const staff = pgTable(
+  "staff",
+  {
+    ownerId: text("owner_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    memberId: text("member_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    role: text("role").$type<StaffRole>().notNull().default("viewer"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.ownerId, t.memberId] }), index("staff_member_idx").on(t.memberId)],
+);
+
+/** Single-use invite link. Only a hash of the token is stored, so the database never holds a usable link. */
+export const invite = pgTable(
+  "invite",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    ownerId: text("owner_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    tokenHash: text("token_hash").notNull().unique(),
+    role: text("role").$type<StaffRole>().notNull().default("viewer"),
+    expiresAt: timestamp("expires_at").notNull(),
+    usedBy: text("used_by").references(() => user.id, { onDelete: "set null" }),
+    usedAt: timestamp("used_at"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("invite_owner_idx").on(t.ownerId)],
 );
 
 export const teamRelations = relations(team, ({ many }) => ({ players: many(player) }));
