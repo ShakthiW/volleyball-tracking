@@ -1,0 +1,241 @@
+import {
+  other,
+  type Lineup,
+  type MatchEvent,
+  type MatchSetup,
+  type RallyReason,
+  type Side,
+  type Touch,
+} from "./types";
+
+export type Score = Record<Side, number>;
+
+export interface Rally {
+  index: number;
+  set: number;
+  scoreBefore: Score;
+  serving: Side;
+  /** rotation of each team when the rally started (positions[0] = P1) */
+  rot: Record<Side, number[]>;
+  touches: Touch[];
+  winner?: Side;
+  reason?: RallyReason;
+}
+
+export interface SetState {
+  n: number;
+  firstServer: Side;
+  lineups: Record<Side, Lineup>;
+  score: Score;
+  serving: Side;
+  rot: Record<Side, number[]>;
+  rallies: Rally[];
+  timeouts: Score;
+  subs: Score;
+  winner?: Side;
+}
+
+export interface MatchState {
+  setup: MatchSetup;
+  sets: SetState[];
+  setsWon: Score;
+  /** the rally being entered right now; null between sets or after the match */
+  rally: Rally | null;
+  finished: boolean;
+  winner?: Side;
+}
+
+const zero = (): Score => ({ home: 0, away: 0 });
+
+/** Rotate one place clockwise: the player in P2 moves to P1 and serves. */
+export const rotate = (positions: number[]): number[] => [...positions.slice(1), positions[0]];
+
+export function setTarget(setup: MatchSetup, setNo: number): number {
+  const deciding = setNo === setup.rules.setsToWin * 2 - 1;
+  return deciding ? setup.rules.decidingSetPoints : setup.rules.pointsPerSet;
+}
+
+/** Ids of events that a later "void" cancels (undo). */
+export function voidedIds(events: MatchEvent[]): Set<string> {
+  const v = new Set<string>();
+  for (const e of events) if (e.type === "void") v.add(e.target);
+  return v;
+}
+
+/** The newest event an undo should cancel, if any. */
+export function lastUndoable(events: MatchEvent[]): MatchEvent | undefined {
+  const v = voidedIds(events);
+  for (let i = events.length - 1; i >= 0; i--) {
+    const e = events[i];
+    if (e.type !== "void" && !v.has(e.id)) return e;
+  }
+  return undefined;
+}
+
+/** Rebuild the whole match from the event log. Everything on screen derives from this. */
+export function replay(setup: MatchSetup, events: MatchEvent[]): MatchState {
+  const s: MatchState = { setup, sets: [], setsWon: zero(), rally: null, finished: false };
+  const v = voidedIds(events);
+  for (const e of events) {
+    if (e.type === "void" || v.has(e.id)) continue;
+    apply(s, e);
+  }
+  return s;
+}
+
+function newRally(set: SetState): Rally {
+  return {
+    index: set.rallies.length,
+    set: set.n,
+    scoreBefore: { ...set.score },
+    serving: set.serving,
+    rot: { home: [...set.rot.home], away: [...set.rot.away] },
+    touches: [],
+  };
+}
+
+function apply(s: MatchState, e: MatchEvent): void {
+  const set = s.sets.at(-1);
+  switch (e.type) {
+    case "set_start": {
+      if (s.finished) return;
+      const ns: SetState = {
+        n: e.set,
+        firstServer: e.firstServer,
+        lineups: e.lineups,
+        score: zero(),
+        serving: e.firstServer,
+        rot: { home: [...e.lineups.home.positions], away: [...e.lineups.away.positions] },
+        rallies: [],
+        timeouts: zero(),
+        subs: zero(),
+      };
+      s.sets.push(ns);
+      s.rally = newRally(ns);
+      return;
+    }
+    case "touch": {
+      if (!s.rally) return;
+      s.rally.touches.push(e.touch);
+      return;
+    }
+    case "rally_end": {
+      if (!set || !s.rally || set.winner) return;
+      const w = e.winner;
+      s.rally.winner = w;
+      s.rally.reason = e.reason;
+      set.rallies.push(s.rally);
+      set.score[w] += 1;
+      if (w !== set.serving) {
+        // side-out: the receiving team wins the right to serve and rotates
+        set.rot[w] = rotate(set.rot[w]);
+        set.serving = w;
+      }
+      const target = setTarget(s.setup, set.n);
+      const a = set.score[w];
+      const b = set.score[other(w)];
+      if (a >= target && a - b >= 2) {
+        set.winner = w;
+        s.setsWon[w] += 1;
+        s.rally = null;
+        if (s.setsWon[w] >= s.setup.rules.setsToWin) {
+          s.finished = true;
+          s.winner = w;
+        }
+      } else {
+        s.rally = newRally(set);
+      }
+      return;
+    }
+    case "sub": {
+      if (!set) return;
+      const pos = set.rot[e.side];
+      const i = pos.indexOf(e.out);
+      if (i < 0) return;
+      pos[i] = e.in;
+      set.subs[e.side] += 1;
+      const lu = set.lineups[e.side];
+      if (lu.liberoReplaces.includes(e.out)) {
+        set.lineups = {
+          ...set.lineups,
+          [e.side]: { ...lu, liberoReplaces: lu.liberoReplaces.map((j) => (j === e.out ? e.in : j)) },
+        };
+      }
+      if (s.rally) s.rally.rot[e.side] = [...pos];
+      return;
+    }
+    case "timeout": {
+      if (set) set.timeouts[e.side] += 1;
+      return;
+    }
+    case "rotation_fix": {
+      if (!set) return;
+      set.rot[e.side] = [...e.positions];
+      if (s.rally) s.rally.rot[e.side] = [...e.positions];
+      return;
+    }
+    case "score_fix": {
+      if (!set) return;
+      set.score = { home: e.home, away: e.away };
+      if (s.rally) s.rally.scoreBefore = { ...set.score };
+      return;
+    }
+  }
+}
+
+export const currentSet = (s: MatchState): SetState | undefined => s.sets.at(-1);
+
+export function currentServer(s: MatchState): { side: Side; jersey: number } | null {
+  const set = currentSet(s);
+  if (!set || !s.rally) return null;
+  return { side: set.serving, jersey: set.rot[set.serving][0] };
+}
+
+export interface OnCourtPlayer {
+  jersey: number;
+  /** 0 = P1 ... 5 = P6 */
+  slot: number;
+  isLibero: boolean;
+  /** the player the libero is in for */
+  replaces?: number;
+}
+
+/** The six players actually on court for a side, with the libero swapped in for back-row middles. */
+export function onCourt(s: MatchState, side: Side): OnCourtPlayer[] {
+  const set = currentSet(s);
+  if (!set) return [];
+  const lu = set.lineups[side];
+  const lib = lu.liberos[0];
+  const serving = set.serving === side;
+  return set.rot[side].map((jersey, slot) => {
+    const backRow = slot === 0 || slot === 4 || slot === 5;
+    const blockedFromServing = slot === 0 && serving && !s.setup.rules.liberoCanServe;
+    if (lib !== undefined && backRow && !blockedFromServing && lu.liberoReplaces.includes(jersey)) {
+      return { jersey: lib, slot, isLibero: true, replaces: jersey };
+    }
+    return { jersey, slot, isLibero: false };
+  });
+}
+
+export const isFrontSlot = (slot: number) => slot === 1 || slot === 2 || slot === 3;
+
+/**
+ * Rotation number named by the setter's position (rotation 1 = setter in P1).
+ * Falls back to the first-listed starter's position when no setter is known.
+ */
+export function rotationNumber(setup: MatchSetup, side: Side, rot: number[], lineup: Lineup): number {
+  const setter = setup[side].roster.find((p) => p.position === "S" && rot.includes(p.jersey));
+  const anchor = setter?.jersey ?? lineup.positions[0];
+  const i = rot.indexOf(anchor);
+  return i < 0 ? 1 : i + 1;
+}
+
+export function setterOnCourt(s: MatchState, side: Side): number | undefined {
+  const set = currentSet(s);
+  if (!set) return undefined;
+  return s.setup[side].roster.find((p) => p.position === "S" && set.rot[side].includes(p.jersey))?.jersey;
+}
+
+export function positionOf(setup: MatchSetup, side: Side, jersey: number) {
+  return setup[side].roster.find((p) => p.jersey === jersey)?.position ?? null;
+}
