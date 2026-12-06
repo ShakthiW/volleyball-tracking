@@ -2,7 +2,8 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { Big, DistBar, Legend, ROLE_COLORS, ShotChart, ZoneMap } from "@/components/charts";
 import { PrintButton } from "@/components/PrintButton";
-import { Card, Skeleton } from "@/components/ui";
+import { Icon } from "@/components/icons";
+import { BackLink, buttonCls, Card, LinkButton, Skeleton } from "@/components/ui";
 import { getTeamReport } from "@/lib/data";
 import { directions, insights, serveZones, share, type Shot } from "@/lib/engine/report";
 import { eff, pct } from "@/lib/engine/stats";
@@ -42,7 +43,7 @@ async function Report({ params }: { params: Promise<{ id: string }> }) {
 
   return (
     <>
-      <Link href={`/teams/${team.id}`} className="mb-3 inline-flex min-h-11 items-center font-semibold text-fz print:hidden">‹ {team.name}</Link>
+      <div className="print:hidden"><BackLink href={`/teams/${team.id}`}>{team.name}</BackLink></div>
       <div className="mb-1 flex items-center gap-3">
         <span className="h-8 w-8 shrink-0 rounded-full border-2 border-white shadow" style={{ background: team.color }} />
         <h1 className="font-display text-[34px] font-extrabold leading-none tracking-tight">{team.isOwn ? "Season report" : "Scouting report"}</h1>
@@ -52,8 +53,10 @@ async function Report({ params }: { params: Promise<{ id: string }> }) {
       </p>
       {r.rallies > 0 && (
         <div className="mb-4 grid grid-cols-2 gap-2 print:hidden">
-          <PrintButton className="min-h-11 rounded-lg bg-navy px-3 text-sm font-semibold text-white" />
-          <a href={`/export/team/${team.id}`} download className="flex min-h-11 items-center justify-center rounded-lg border border-line bg-surface px-3 text-sm font-semibold">Player stats (CSV)</a>
+          <PrintButton className={buttonCls("secondary", "px-3 text-sm")} />
+          <a href={`/export/team/${team.id}`} download className={buttonCls("ghost", "px-3 text-sm")}>
+            <Icon name="download" size={18} /> Player stats (CSV)
+          </a>
         </div>
       )}
 
@@ -61,7 +64,7 @@ async function Report({ params }: { params: Promise<{ id: string }> }) {
         <div className="rounded-xl border border-dashed border-line p-6 text-center">
           <p className="font-display text-2xl font-bold">Nothing scouted yet</p>
           <p className="mt-1 text-muted">Scout a match with {team.name} and this report fills itself in.</p>
-          <Link href="/matches/new" className="mt-4 inline-flex min-h-11 items-center rounded-lg bg-fz px-4 font-semibold text-white">New match</Link>
+          <div className="mt-4"><LinkButton href="/matches/new" icon="plus">New match</LinkButton></div>
         </div>
       ) : (
         <>

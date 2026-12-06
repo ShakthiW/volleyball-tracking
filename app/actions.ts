@@ -2,7 +2,6 @@
 
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { updateTag } from "next/cache";
-import { redirect } from "next/navigation";
 import { editorScope, requireScope } from "@/lib/auth";
 import { isUuid, tags } from "@/lib/cache-tags";
 import { readEvents } from "@/lib/data";
@@ -45,13 +44,16 @@ export async function saveTeam(input: { id?: string; name: string; shortName?: s
   return { ok: true, data: { id: id! } };
 }
 
-export async function deleteTeam(id: string) {
+export async function deleteTeam(id: string): Promise<ActionResult> {
   const s = await editorScope();
-  if (!s) return;
-  if (!isUuid(id)) return;
-  await db.delete(team).where(and(eq(team.id, id), eq(team.userId, s.ownerId)));
+  if (!s) return VIEW_ONLY;
+  if (!isUuid(id)) return { ok: false, error: "Team not found." };
+  // matches keep their own copy of the teams (see match.setup), so deleting a team never changes past matches
+  const gone = await db.delete(team).where(and(eq(team.id, id), eq(team.userId, s.ownerId))).returning({ id: team.id });
+  if (!gone.length) return { ok: false, error: "Team not found." };
   updateTag(tags.teams(s.ownerId));
-  redirect("/teams");
+  updateTag(tags.matches(s.ownerId));
+  return { ok: true, data: undefined };
 }
 
 // ---------- players ----------
@@ -121,13 +123,14 @@ export async function createMatch(input: { homeTeamId: string; awayTeamId: strin
   return { ok: true, data: { id } };
 }
 
-export async function deleteMatch(id: string) {
+export async function deleteMatch(id: string): Promise<ActionResult> {
   const s = await editorScope();
-  if (!s) return;
-  if (!isUuid(id)) return;
-  await db.delete(match).where(and(eq(match.id, id), eq(match.userId, s.ownerId)));
+  if (!s) return VIEW_ONLY;
+  if (!isUuid(id)) return { ok: false, error: "Match not found." };
+  const gone = await db.delete(match).where(and(eq(match.id, id), eq(match.userId, s.ownerId))).returning({ id: match.id });
+  if (!gone.length) return { ok: false, error: "Match not found." };
   updateTag(tags.matches(s.ownerId));
-  redirect("/");
+  return { ok: true, data: undefined };
 }
 
 type Summary = { setsWon: { home: number; away: number }; sets: [number, number][] };

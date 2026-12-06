@@ -31,10 +31,12 @@ function Bar({ path }: { path: string | null }) {
           const active = path !== null && (t.href === "/" ? path === "/" || path.startsWith("/matches") : path.startsWith(t.href));
           return (
             <li key={t.href}>
-              <Link href={t.href} aria-current={active ? "page" : undefined} className={`flex min-h-14 flex-col items-center justify-center gap-0.5 text-xs font-semibold ${active ? "text-fz" : "text-muted"}`}>
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d={t.icon} />
-                </svg>
+              <Link href={t.href} aria-current={active ? "page" : undefined} className={`group flex min-h-16 flex-col items-center justify-center gap-1 text-xs font-semibold transition-colors duration-150 ${active ? "text-fz dark:text-[#8fb4ff]" : "text-muted active:text-ink"}`}>
+                <span className={`flex h-8 w-16 items-center justify-center rounded-full transition-colors duration-200 ${active ? "bg-fz/12 dark:bg-white/10" : "group-active:bg-line/60"}`}>
+                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={active ? 2.4 : 2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d={t.icon} />
+                  </svg>
+                </span>
                 {t.label}
               </Link>
             </li>

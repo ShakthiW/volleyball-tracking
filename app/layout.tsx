@@ -4,6 +4,7 @@ import { Analytics } from "@vercel/analytics/next";
 import { Suspense } from "react";
 import { OfflineBanner } from "@/components/OfflineBanner";
 import { ServiceWorker } from "@/components/ServiceWorker";
+import { Toaster } from "@/components/Toaster";
 import "./globals.css";
 
 const barlow = Barlow({ variable: "--font-barlow", subsets: ["latin"], weight: ["400", "500", "600", "700"] });
@@ -30,6 +31,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <OfflineBanner />
         </Suspense>
         {children}
+        <Toaster />
         <ServiceWorker />
         <Analytics />
       </body>

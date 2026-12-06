@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { createInvite, removeStaff, revokeInvite, setStaffRole, switchClub } from "@/app/staff-actions";
 import { Button, Card } from "@/components/ui";
 import type { StaffRole } from "@/lib/db/schema";
+import { useDateFormat } from "@/components/useHydrated";
 
 type Member = { id: string; name: string; email: string; role: StaffRole };
 type Invite = { id: string; role: StaffRole; expiresAt: Date };
@@ -65,6 +66,7 @@ export function StaffPanel({ ownerId, members, invites }: { ownerId: string; mem
   const [link, setLink] = useState<{ url: string; role: StaffRole } | null>(null);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const fmt = useDateFormat();
 
   const make = (role: StaffRole) =>
     start(async () => {
@@ -139,7 +141,7 @@ export function StaffPanel({ ownerId, members, invites }: { ownerId: string; mem
           <ul className="space-y-2">
             {invites.map((i) => (
               <li key={i.id} className="flex items-center justify-between gap-3 rounded-xl border border-dashed border-line p-3 text-sm">
-                <span>{ROLE[i.role]} · expires {new Date(i.expiresAt).toLocaleDateString(undefined, { day: "numeric", month: "short" })}</span>
+                <span>{ROLE[i.role]} · expires {fmt(i.expiresAt, { day: "numeric", month: "short" })}</span>
                 <Button variant="ghost" disabled={pending} onClick={() => start(() => revokeInvite(i.id))}>Cancel link</Button>
               </li>
             ))}

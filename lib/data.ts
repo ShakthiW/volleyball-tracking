@@ -56,19 +56,31 @@ export async function listMatches() {
   return matchesFor(s.ownerId);
 }
 
+const homeTeam = alias(team, "home_team");
+const awayTeam = alias(team, "away_team");
+
 async function matchesFor(userId: string) {
   "use cache";
   cacheLife("minutes");
-  cacheTag(tags.matches(userId));
+  cacheTag(tags.matches(userId), tags.teams(userId));
   return db
-    .select({ id: match.id, setup: match.setup, status: match.status, summary: match.summary, playedAt: match.playedAt, venue: match.venue })
+    .select({
+      id: match.id,
+      setup: match.setup,
+      status: match.status,
+      summary: match.summary,
+      playedAt: match.playedAt,
+      venue: match.venue,
+      homeColor: homeTeam.color,
+      awayColor: awayTeam.color,
+    })
     .from(match)
+    .leftJoin(homeTeam, eq(homeTeam.id, match.homeTeamId))
+    .leftJoin(awayTeam, eq(awayTeam.id, match.awayTeamId))
     .where(eq(match.userId, userId))
     .orderBy(desc(match.playedAt));
 }
 
-const homeTeam = alias(team, "home_team");
-const awayTeam = alias(team, "away_team");
 
 /**
  * A match without its events, in one query: the phone usually has the events already, so it fetches only
@@ -100,7 +112,12 @@ export async function getMatch(id: string) {
 export async function getMatchExport(id: string) {
   const s = await requireScope();
   if (!isUuid(id)) return null;
-  const [m] = await db.select({ id: match.id, setup: match.setup, playedAt: match.playedAt }).from(match).where(and(eq(match.id, id), eq(match.userId, s.ownerId)));
+  const [m] = await db
+    .select({ id: match.id, setup: match.setup, playedAt: match.playedAt, homeColor: homeTeam.color, awayColor: awayTeam.color })
+    .from(match)
+    .leftJoin(homeTeam, eq(homeTeam.id, match.homeTeamId))
+    .leftJoin(awayTeam, eq(awayTeam.id, match.awayTeamId))
+    .where(and(eq(match.id, id), eq(match.userId, s.ownerId)));
   if (!m) return null;
   return { ...m, events: await readEvents(s.ownerId, id) };
 }

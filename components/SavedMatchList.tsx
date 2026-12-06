@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Icon } from "@/components/icons";
 import { savedMatches, type SavedMatch } from "@/components/live/localLog";
 
 /** Matches this phone can open offline: kept in storage, and with a saved copy of their page. */
@@ -23,7 +24,7 @@ export function SavedMatchList() {
           <li key={m.id}>
             <a href={`/matches/${m.id}`} className="flex min-h-12 items-center justify-between rounded-xl border border-line bg-surface px-4 font-semibold">
               <span className="truncate">{m.home} <span className="text-muted">vs</span> {m.away}</span>
-              <span aria-hidden="true" className="text-muted">›</span>
+              <Icon name="next" className="text-muted" />
             </a>
           </li>
         ))}

@@ -1,0 +1,296 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Icon, type IconName } from "@/components/icons";
+import { describeTouch, REASON } from "@/components/live/describe";
+import { ReplayDialog } from "@/components/replay/ReplayDialog";
+import { replay as replayMatch } from "@/lib/engine/engine";
+import { buildReplay } from "@/lib/engine/replay";
+import { allRallies, frameAt, matches, stepCount, type RallyFilter } from "@/lib/engine/review";
+import type { MatchEvent, MatchSetup, Side } from "@/lib/engine/types";
+import { RallyDiagram } from "./RallyDiagram";
+
+const FILTERS: [RallyFilter, string][] = [
+  ["all", "All rallies"],
+  ["home", "Won by home"],
+  ["away", "Won by away"],
+  ["kill", "Kills"],
+  ["ace", "Aces"],
+  ["block", "Blocks"],
+  ["error", "Errors"],
+];
+const STEP_MS = 1100;
+
+/** Step through a match: every rally in order, every touch within it. */
+export function MatchReview({ matchId, setup, events, colors, start }: { matchId: string; setup: MatchSetup; events: MatchEvent[]; colors: Record<Side, string>; start: { set: number; rally: number } | null }) {
+  const state = useMemo(() => replayMatch(setup, events), [setup, events]);
+  const everything = useMemo(() => allRallies(state), [state]);
+  const names = { home: setup.home.name, away: setup.away.name };
+  const [filter, setFilter] = useState<RallyFilter>("all");
+  const list = useMemo(() => everything.filter((r) => matches(r.rally, filter)), [everything, filter]);
+  const [pos, setPos] = useState(() => {
+    const i = start ? everything.findIndex((r) => r.set === start.set && r.i === start.rally - 1) : -1;
+    return { rally: Math.max(0, i), step: 0 };
+  });
+  const [playing, setPlaying] = useState(false);
+  const [show3d, setShow3d] = useState(false);
+  const cur = list[Math.min(pos.rally, list.length - 1)];
+
+  const rp = useMemo(() => (cur ? buildReplay(cur.rally, setup, state.sets[cur.set - 1].lineups) : null), [cur, setup, state.sets]);
+  const steps = cur ? stepCount(cur.rally) : 0;
+  const frame = useMemo(() => (cur && rp ? frameAt(rp, cur.rally, pos.step) : null), [cur, rp, pos.step]);
+
+  const go = useCallback(
+    (rally: number, step = 0) => {
+      const r = Math.max(0, Math.min(list.length - 1, rally));
+      setPos({ rally: r, step });
+    },
+    [list.length],
+  );
+  const nextStep = useCallback(() => {
+    if (pos.step < steps - 1) setPos((p) => ({ ...p, step: p.step + 1 }));
+    else if (pos.rally < list.length - 1) go(pos.rally + 1);
+    else setPlaying(false);
+  }, [pos, steps, list.length, go]);
+  const prevStep = useCallback(() => {
+    if (pos.step > 0) setPos((p) => ({ ...p, step: p.step - 1 }));
+    else if (pos.rally > 0) go(pos.rally - 1, stepCount(list[pos.rally - 1].rally) - 1);
+  }, [pos, list, go]);
+
+  // play: one touch every second or so, on into the next rally
+  useEffect(() => {
+    if (!playing) return;
+    const t = setTimeout(nextStep, STEP_MS);
+    return () => clearTimeout(t);
+  }, [playing, nextStep]);
+
+  // the address names the rally on screen, so it can be shared or reopened
+  useEffect(() => {
+    if (!cur) return;
+    const u = new URL(location.href);
+    u.searchParams.set("set", String(cur.set));
+    u.searchParams.set("rally", String(cur.i + 1));
+    history.replaceState(history.state, "", u);
+  }, [cur]);
+
+  // keyboard: ← → touch, ↑ ↓ rally, space plays
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (show3d || (e.target as HTMLElement).closest("input, select, textarea")) return;
+      if (e.key === "ArrowRight") nextStep();
+      else if (e.key === "ArrowLeft") prevStep();
+      else if (e.key === "ArrowDown") go(pos.rally + 1);
+      else if (e.key === "ArrowUp") go(pos.rally - 1);
+      else if (e.key === " ") setPlaying((p) => !p);
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [nextStep, prevStep, go, pos.rally, show3d]);
+
+  // swipe across the court: left for the next rally, right for the previous
+  const touchStart = useRef<{ x: number; y: number } | null>(null);
+  const swipe = {
+    onPointerDown: (e: React.PointerEvent) => void (touchStart.current = { x: e.clientX, y: e.clientY }),
+    onPointerUp: (e: React.PointerEvent) => {
+      const s = touchStart.current;
+      touchStart.current = null;
+      if (!s) return;
+      const dx = e.clientX - s.x;
+      if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(e.clientY - s.y) * 1.5) go(pos.rally + (dx < 0 ? 1 : -1));
+    },
+  };
+
+  const setScores = state.sets.map((s) => ({ n: s.n, home: s.score.home, away: s.score.away }));
+  const inSet = list.filter((r) => r.set === cur?.set);
+
+  return (
+    <div className="fixed inset-0 flex flex-col bg-fzd text-white">
+      <header className="flex items-center gap-1 bg-navy px-2 pb-2 pt-[max(8px,env(safe-area-inset-top))]">
+        <Link href={`/matches/${matchId}`} aria-label="Back to the match" className="flex h-11 w-11 items-center justify-center rounded-lg active:bg-white/15">
+          <Icon name="back" size={24} />
+        </Link>
+        <div className="min-w-0 flex-1 text-center">
+          <p className="truncate text-xs font-semibold text-[#9fb0cc]">Step through · {names.home} vs {names.away}</p>
+          {cur && <Scoreline rally={cur.rally} names={names} />}
+        </div>
+        <button
+          onClick={() => {
+            setPlaying(false);
+            setShow3d(true);
+          }}
+          disabled={!cur?.rally.touches.length}
+          className="flex h-11 min-w-11 items-center justify-center gap-1 rounded-lg px-2 text-sm font-bold text-ball active:bg-white/15 disabled:opacity-30"
+          aria-label="Watch this rally in 3D"
+        >
+          <Icon name="cube" /> 3D
+        </button>
+      </header>
+
+      <div className="flex items-center gap-2 border-b border-white/10 bg-navy/60 px-3 py-2">
+        <div className="flex min-w-0 flex-1 gap-1.5 overflow-x-auto" role="tablist" aria-label="Sets">
+          {setScores.map((s) => {
+            const on = cur?.set === s.n;
+            const first = list.findIndex((r) => r.set === s.n);
+            return (
+              <button
+                key={s.n}
+                role="tab"
+                aria-selected={on}
+                disabled={first < 0}
+                onClick={() => go(first)}
+                className={`min-h-10 shrink-0 whitespace-nowrap rounded-lg px-3 text-sm font-bold tabular-nums transition-colors duration-150 disabled:opacity-30 ${on ? "bg-white text-navy" : "bg-white/10 active:bg-white/20"}`}
+              >
+                Set {s.n} <span className="font-semibold opacity-70">{s.home}–{s.away}</span>
+              </button>
+            );
+          })}
+        </div>
+        <label className="relative shrink-0">
+          <span className="sr-only">Show</span>
+          <select
+            value={filter}
+            onChange={(e) => {
+              setPlaying(false);
+              setFilter(e.target.value as RallyFilter);
+              setPos({ rally: 0, step: 0 });
+            }}
+            className={`min-h-10 w-[7.5rem] appearance-none truncate rounded-lg py-0 pl-8 pr-2 text-sm font-bold ${filter === "all" ? "bg-white/10" : "bg-ball text-navy"}`}
+          >
+            {FILTERS.map(([v, l]) => (
+              <option key={v} value={v}>{v === "home" ? `Won by ${names.home}` : v === "away" ? `Won by ${names.away}` : l}</option>
+            ))}
+          </select>
+          <Icon name="filter" size={16} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2" />
+        </label>
+      </div>
+
+      {!cur || !frame ? (
+        <div className="grid flex-1 place-items-center p-6 text-center">
+          <div>
+            <p className="font-display text-2xl font-bold">{everything.length ? "No rallies match this filter" : "No rallies yet"}</p>
+            <p className="mt-1 text-[#cfdcff]">{everything.length ? "Pick another filter above." : "Rallies appear here once they are scouted."}</p>
+          </div>
+        </div>
+      ) : (
+        <>
+          <Momentum rallies={inSet.map((r) => ({ key: r.i, winner: r.rally.winner!, on: r === cur }))} colors={colors} onPick={(i) => go(list.indexOf(inSet[i]))} />
+          <div className="relative min-h-0 flex-1 touch-pan-y px-2 py-2" {...swipe}>
+            <RallyDiagram frame={frame} colors={colors} label={stepLabel(cur.rally, pos.step, names)} />
+            <TeamTag side="away" name={names.away} color={colors.away} className="top-2" />
+            <TeamTag side="home" name={names.home} color={colors.home} className="bottom-2" />
+          </div>
+
+          <section aria-live="polite" className="border-t border-white/10 bg-navy px-3 pt-2">
+            <p className="text-xs font-semibold text-[#9fb0cc]">
+              Rally {cur.i + 1} of set {cur.set}
+              {filter !== "all" && ` · ${pos.rally + 1} of ${list.length} shown`} · step {pos.step + 1} of {steps}
+            </p>
+            <p className="min-h-12 py-1 font-semibold leading-snug">{stepLabel(cur.rally, pos.step, names)}</p>
+            <ol className="flex gap-1.5 overflow-x-auto pb-2" aria-label="Touches in this rally">
+              {Array.from({ length: steps }, (_, s) => (
+                <li key={s}>
+                  <button
+                    onClick={() => {
+                      setPlaying(false);
+                      setPos((p) => ({ ...p, step: s }));
+                    }}
+                    aria-current={s === pos.step ? "step" : undefined}
+                    className={`min-h-9 shrink-0 whitespace-nowrap rounded-full px-3 text-xs font-bold transition-colors duration-150 ${s === pos.step ? "bg-ball text-navy" : s < pos.step ? "bg-white/20" : "bg-white/8 text-[#cfdcff]"}`}
+                  >
+                    {s < cur.rally.touches.length ? chip(cur.rally.touches[s]) : "Point"}
+                  </button>
+                </li>
+              ))}
+            </ol>
+          </section>
+
+          <nav aria-label="Step controls" className="grid grid-cols-5 gap-1 bg-navy px-2 pb-[max(8px,env(safe-area-inset-bottom))] pt-1">
+            <Ctl icon="first" label="Previous rally" onClick={() => go(pos.rally - 1)} disabled={pos.rally === 0} />
+            <Ctl icon="back" label="Previous touch" onClick={prevStep} disabled={pos.rally === 0 && pos.step === 0} />
+            <button
+              onClick={() => setPlaying((p) => !p)}
+              aria-label={playing ? "Pause" : "Play from here"}
+              aria-pressed={playing}
+              className="flex min-h-14 items-center justify-center rounded-xl bg-ball text-navy transition-colors duration-150 active:bg-ball/85"
+            >
+              <Icon name={playing ? "pause" : "play"} size={26} />
+            </button>
+            <Ctl icon="next" label="Next touch" onClick={nextStep} disabled={pos.rally === list.length - 1 && pos.step === steps - 1} />
+            <Ctl icon="last" label="Next rally" onClick={() => go(pos.rally + 1)} disabled={pos.rally === list.length - 1} />
+          </nav>
+        </>
+      )}
+
+      {show3d && cur && <ReplayDialog state={state} rally={cur.rally} names={names} colors={colors} onClose={() => setShow3d(false)} />}
+    </div>
+  );
+}
+
+function Ctl({ icon, label, onClick, disabled }: { icon: IconName; label: string; onClick: () => void; disabled?: boolean }) {
+  return (
+    <button onClick={onClick} disabled={disabled} aria-label={label} title={label} className="flex min-h-14 flex-col items-center justify-center rounded-xl text-white transition-colors duration-150 active:bg-white/15 disabled:opacity-30">
+      <Icon name={icon} size={24} />
+      <span className="text-[11px] font-semibold text-[#9fb0cc]">{label.replace("Previous", "Prev")}</span>
+    </button>
+  );
+}
+
+const SHORT: Record<string, string> = { serve: "Serve", receive: "Pass", set: "Set", attack: "Attack", block: "Block", dig: "Dig", freeball: "Free" };
+const chip = (t: { jersey: number; skill: string }) => `#${t.jersey} ${SHORT[t.skill] ?? t.skill}`;
+
+function stepLabel(r: { touches: Parameters<typeof describeTouch>[0][]; winner?: Side; reason?: string }, step: number, names: Record<Side, string>) {
+  const t = r.touches[step];
+  if (t) return `${names[t.side]} ${describeTouch(t)}`;
+  return `Point ${names[r.winner!]} · ${REASON[r.reason ?? "other"]}`;
+}
+
+function Scoreline({ rally, names }: { rally: { scoreBefore: Record<Side, number>; serving: Side; winner?: Side }; names: Record<Side, string> }) {
+  const after = rally.winner ? { ...rally.scoreBefore, [rally.winner]: rally.scoreBefore[rally.winner] + 1 } : rally.scoreBefore;
+  return (
+    <p className="font-display text-2xl font-extrabold tabular-nums leading-tight" aria-label={`Score after this rally: ${names.home} ${after.home}, ${names.away} ${after.away}`}>
+      <span className={rally.winner === "home" ? "text-ball" : ""}>{after.home}</span>
+      <span className="px-1.5 text-[#9fb0cc]">–</span>
+      <span className={rally.winner === "away" ? "text-ball" : ""}>{after.away}</span>
+    </p>
+  );
+}
+
+/** One bar per rally of the set, above the line for home points and below for away: the run of play at a glance. */
+function Momentum({ rallies, colors, onPick }: { rallies: { key: number; winner: Side; on: boolean }[]; colors: Record<Side, string>; onPick: (i: number) => void }) {
+  const cur = rallies.findIndex((r) => r.on);
+  return (
+    <div className="bg-navy/40 px-3 pb-1 pt-2">
+      <div className="flex h-9 items-center gap-px" aria-hidden="true">
+        {rallies.map((r, i) => (
+          <button
+            key={r.key}
+            tabIndex={-1}
+            onClick={() => onPick(i)}
+            className="flex h-full min-w-0 flex-1 flex-col justify-center"
+          >
+            <span
+              className={`block w-full rounded-sm ${r.on ? "outline-2 outline-ball" : ""}`}
+              style={{ height: r.on ? 16 : 12, background: colors[r.winner], transform: `translateY(${r.winner === "home" ? 6 : -6}px)`, opacity: r.on ? 1 : 0.85 }}
+            />
+          </button>
+        ))}
+      </div>
+      <label className="block">
+        <span className="sr-only">Rally in this set</span>
+        <input type="range" min={0} max={Math.max(0, rallies.length - 1)} value={Math.max(0, cur)} onChange={(e) => onPick(Number(e.target.value))} className="h-6 w-full accent-[#ffd23f]" />
+      </label>
+    </div>
+  );
+}
+
+function TeamTag({ name, color, className }: { side: Side; name: string; color: string; className: string }) {
+  return (
+    <span className={`pointer-events-none absolute left-3 flex items-center gap-1.5 rounded-full bg-navy/80 px-2.5 py-1 text-xs font-bold ${className}`}>
+      <span className="h-2.5 w-2.5 rounded-full ring-1 ring-white" style={{ background: color }} aria-hidden="true" />
+      {name}
+    </span>
+  );
+}

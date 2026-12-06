@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { Icon } from "@/components/icons";
 import { useRef, useState } from "react";
 import { currentServer, currentSet, lastTouchEvent, onCourt, positionOf, setterOnCourt, type MatchState } from "@/lib/engine/engine";
 import { attackCombo, clamp, dist, fromLocal, serverPoint, sideOfPoint, slotPoint, toLocal, zoneOf } from "@/lib/engine/court";
@@ -274,7 +275,7 @@ export function LiveMatch({ matchId, setup, colors, initialEvents, savedCount }:
         {view === "court" && (
           <Court tokens={tokens} arrows={arrows} ghosts={ghosts} ball={ball} flip={flip} colors={colors} names={names} onGesture={onGesture} />
         )}
-        {view === "rallies" && <RallyList state={state} names={names} colors={colors} />}
+        {view === "rallies" && <RallyList matchId={matchId} state={state} names={names} colors={colors} />}
         {view === "stats" && <StatsView state={state} names={names} colors={colors} />}
       </div>
       {view === "court" && (
@@ -324,7 +325,7 @@ function Header({ state, names, sync, canUndo, onUndo, onMenu }: { state: MatchS
   const syncLabel = { saved: "Saved", saving: "Saving…", offline: "Offline: saved on phone", error: "Not saved yet: retrying" }[sync];
   return (
     <header className="flex items-center gap-1 bg-navy px-2 pb-2 pt-[max(8px,env(safe-area-inset-top))]">
-      <Link href="/" aria-label="Back to matches" className="flex h-11 w-9 items-center justify-center text-2xl">‹</Link>
+      <Link href="/" aria-label="Back to matches" className="flex h-11 w-10 items-center justify-center rounded-lg active:bg-white/15"><Icon name="back" size={24} /></Link>
       <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
         <TeamScore name={names.home} sets={state.setsWon.home} pts={set?.score.home ?? 0} serving={serving === "home"} align="right" />
         <span className="text-center text-xs font-semibold text-[#9fb0cc]">
@@ -333,10 +334,10 @@ function Header({ state, names, sync, canUndo, onUndo, onMenu }: { state: MatchS
         </span>
         <TeamScore name={names.away} sets={state.setsWon.away} pts={set?.score.away ?? 0} serving={serving === "away"} align="left" />
       </div>
-      <button onClick={onUndo} disabled={!canUndo} aria-label="Undo last entry" className="flex h-11 w-11 items-center justify-center rounded-lg disabled:opacity-30">
+      <button onClick={onUndo} disabled={!canUndo} aria-label="Undo last entry" className="flex h-11 w-11 items-center justify-center rounded-lg active:bg-white/15 disabled:opacity-30">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5" /><path d="M4 9h11a5 5 0 0 1 0 10h-3" /></svg>
       </button>
-      <button onClick={onMenu} aria-label="Match menu" className="flex h-11 w-9 items-center justify-center text-2xl font-bold">⋯</button>
+      <button onClick={onMenu} aria-label="Match menu" className="flex h-11 w-10 items-center justify-center rounded-lg active:bg-white/15"><Icon name="more" size={24} className="rotate-90" /></button>
     </header>
   );
 }
@@ -521,7 +522,7 @@ function Overlay({ children, onClose, title }: { children: React.ReactNode; onCl
 function Menu({ matchId, onClose, state, names, push, flip, setFlip, onTimeout }: { matchId: string; onClose: () => void; state: MatchState; names: Record<Side, string>; push: (i: EventInput[]) => void; flip: boolean; setFlip: (f: boolean) => void; onTimeout: (s: Side) => void }) {
   const set = currentSet(state);
   const live = !!state.rally;
-  const b = "min-h-12 w-full rounded-lg border border-line px-3 text-left font-semibold active:bg-bg disabled:opacity-40";
+  const b = "flex min-h-12 w-full items-center gap-3 rounded-lg border border-line px-3 text-left font-semibold transition-colors duration-150 active:bg-bg disabled:opacity-40";
   return (
     <Overlay onClose={onClose} title="Match">
       <div className="space-y-2">
@@ -541,9 +542,11 @@ function Menu({ matchId, onClose, state, names, push, flip, setFlip, onTimeout }
             </button>
           ))}
         </div>
-        <button className={b} onClick={() => { setFlip(!flip); onClose(); }}>Flip court ({flip ? names.away : names.home} at the bottom now)</button>
+        <p className="pt-2 text-sm font-semibold text-muted">Match</p>
+        <button className={b} onClick={() => { setFlip(!flip); onClose(); }}><Icon name="court" className="text-muted" />Flip court ({flip ? names.away : names.home} at the bottom now)</button>
         <p className="pt-1 text-sm text-muted">Substitution: press and hold a player on the court.</p>
-        <a href={`/export/match/${matchId}`} download className={`${b} flex items-center`}>Download every touch (CSV)</a>
+        <Link href={`/matches/${matchId}/review`} className={b}><Icon name="steps" className="text-muted" />Step through rallies</Link>
+        <a href={`/export/match/${matchId}`} download className={b}><Icon name="download" className="text-muted" />Download every touch (CSV)</a>
         <p className="text-xs text-muted">Includes the rallies already saved to the server.</p>
       </div>
     </Overlay>

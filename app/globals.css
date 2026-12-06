@@ -6,6 +6,8 @@
   --ink: #0d1b33;
   --muted: #55657f;
   --line: #dbe2ee;
+  /* keyboard focus ring: brand blue on light screens, ball yellow on dark ones */
+  --focus: #1c4fa3;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -15,6 +17,7 @@
     --ink: #e8eef9;
     --muted: #9fb0cc;
     --line: #22314f;
+    --focus: #ffd23f;
   }
 }
 
@@ -60,17 +63,14 @@ textarea {
   font-size: 16px;
 }
 
-:focus-visible {
-  outline: 3px solid var(--color-ball);
-  outline-offset: 2px;
-}
-
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
     animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
     transition-duration: 1ms !important;
+    scroll-behavior: auto !important;
   }
 }
 
@@ -101,4 +101,48 @@ textarea {
   li {
     break-inside: avoid;
   }
+}
+
+/* ---------- interaction basics ---------- */
+
+/* Tailwind resets buttons to the default cursor; anything clickable should show it is */
+button:not(:disabled),
+[role="button"],
+summary,
+select {
+  cursor: pointer;
+}
+
+/* one visible focus ring for keyboard users everywhere, never removed */
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+.bg-fzd :focus-visible,
+.bg-navy :focus-visible {
+  outline-color: #ffd23f;
+}
+
+/* bottom sheets slide up; the backdrop fades */
+dialog.sheet[open] {
+  animation: sheet-up 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+dialog.sheet[open]::backdrop {
+  animation: fade-in 180ms ease-out;
+}
+@keyframes sheet-up {
+  from {
+    transform: translateY(24px);
+    opacity: 0;
+  }
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* toasts rise in */
+.toast-in {
+  animation: sheet-up 200ms ease-out;
 }

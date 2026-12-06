@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { loadEvents } from "@/app/actions";
+import { Icon } from "@/components/icons";
 import { useIsOffline } from "@/components/OfflineBanner";
 import { replay } from "@/lib/engine/engine";
 import type { MatchEvent, MatchSetup, Side } from "@/lib/engine/types";
@@ -68,7 +69,7 @@ export function MatchViewer({ matchId, setup, colors, live }: { matchId: string;
   return (
     <div className="fixed inset-0 flex flex-col bg-fzd text-white">
       <header className="flex items-center gap-1 bg-navy px-2 pb-2 pt-[max(8px,env(safe-area-inset-top))]">
-        <Link href="/" aria-label="Back to matches" className="flex h-11 w-9 items-center justify-center text-2xl">‹</Link>
+        <Link href="/" aria-label="Back to matches" className="flex h-11 w-10 items-center justify-center rounded-lg active:bg-white/15"><Icon name="back" size={24} /></Link>
         <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
           <Score name={names.home} sets={state?.setsWon.home ?? 0} pts={set?.score.home ?? 0} align="right" />
           <span className="text-center text-xs font-semibold text-[#9fb0cc]">
@@ -78,7 +79,7 @@ export function MatchViewer({ matchId, setup, colors, live }: { matchId: string;
           <Score name={names.away} sets={state?.setsWon.away ?? 0} pts={set?.score.away ?? 0} align="left" />
         </div>
         <a href={`/export/match/${matchId}`} download aria-label="Download every touch as CSV" className="flex h-11 w-11 items-center justify-center rounded-lg">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14" /></svg>
+          <Icon name="download" size={22} />
         </a>
       </header>
       <p className="bg-ball/90 px-3 py-1 text-center text-xs font-bold text-navy">View only{offline ? " · offline, showing what was loaded" : finished ? "" : " · updates every few seconds"}</p>
@@ -88,7 +89,7 @@ export function MatchViewer({ matchId, setup, colors, live }: { matchId: string;
         ) : !state ? (
           <p className="p-6 text-center font-display text-2xl font-bold">Loading match…</p>
         ) : view === "rallies" ? (
-          <RallyList state={state} names={names} colors={colors} />
+          <RallyList matchId={matchId} state={state} names={names} colors={colors} />
         ) : (
           <StatsView state={state} names={names} colors={colors} />
         )}

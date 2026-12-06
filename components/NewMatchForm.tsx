@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { createMatch } from "@/app/actions";
+import { Icon } from "@/components/icons";
 import { Button, Card, Field, inputCls } from "@/components/ui";
 import { RULES } from "@/lib/engine/types";
 
@@ -22,7 +23,7 @@ export function NewMatchForm({ teams }: { teams: T[] }) {
     return (
       <Card>
         <p>You need two teams with at least 6 players each.</p>
-        <Link href="/teams" className="mt-3 inline-flex min-h-11 items-center font-semibold text-fz">Add teams ›</Link>
+        <Link href="/teams" className="mt-3 inline-flex min-h-11 items-center gap-1 font-semibold text-fz">Add teams <Icon name="next" size={18} /></Link>
       </Card>
     );
 
