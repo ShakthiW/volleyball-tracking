@@ -1,8 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useRef, type ReactNode } from "react";
 import { Icon, type IconName } from "./icons";
+import { DialogLink, useCloseOnBack } from "./nav";
 import { Button, IconButton } from "./ui";
 
 /**
@@ -11,6 +11,7 @@ import { Button, IconButton } from "./ui";
  */
 export function Sheet({ title, onClose, children, description }: { title: string; onClose: () => void; children: ReactNode; description?: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
+  useCloseOnBack(onClose);
   useEffect(() => {
     const d = ref.current;
     if (d && !d.open) d.showModal();
@@ -64,7 +65,7 @@ export function ActionSheet({ title, description, actions, onClose }: { title: s
                 a.download ? (
                   <a href={a.href} download className={row(a.danger)} onClick={onClose}>{inner}</a>
                 ) : (
-                  <Link href={a.href} className={row(a.danger)} onClick={onClose}>{inner}</Link>
+                  <DialogLink href={a.href} className={row(a.danger)} onClick={onClose}>{inner}</DialogLink>
                 )
               ) : (
                 <button className={row(a.danger)} onClick={a.onSelect}>{inner}</button>

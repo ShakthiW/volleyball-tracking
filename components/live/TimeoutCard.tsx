@@ -25,7 +25,7 @@ export function TimeoutCard({ state, caller, names }: { state: MatchState; calle
           <section key={side}>
             <h3 className="font-display text-xl font-bold">{names[side]}</h3>
             <p className="mb-1 text-sm">
-              Side-out <b>{pct(r.team.soWon, r.team.soAtt) ?? "–"}%</b> ({r.team.soWon}/{r.team.soAtt}) · Break point <b>{pct(r.team.bpWon, r.team.bpAtt) ?? "–"}%</b> ({r.team.bpWon}/{r.team.bpAtt})
+              Side-out <b>{rateText(r.team.soWon, r.team.soAtt)}</b> · Break point <b>{rateText(r.team.bpWon, r.team.bpAtt)}</b>
             </p>
             {facts.length ? (
               <ul className="list-disc space-y-1 pl-5">{facts.map((f) => <li key={f}>{f}</li>)}</ul>
@@ -38,3 +38,6 @@ export function TimeoutCard({ state, caller, names }: { state: MatchState; calle
     </div>
   );
 }
+
+/** "54% (7/13)", or "no rallies yet" before there is anything to divide. */
+const rateText = (won: number, att: number) => (att ? `${pct(won, att)}% (${won}/${att})` : "no rallies yet");

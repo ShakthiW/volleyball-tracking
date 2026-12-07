@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { BackArrow } from "@/components/nav";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { loadEvents } from "@/app/actions";
 import { Icon } from "@/components/icons";
@@ -69,7 +69,7 @@ export function MatchViewer({ matchId, setup, colors, live }: { matchId: string;
   return (
     <div className="fixed inset-0 flex flex-col bg-fzd text-white">
       <header className="flex items-center gap-1 bg-navy px-2 pb-2 pt-[max(8px,env(safe-area-inset-top))]">
-        <Link href="/" aria-label="Back to matches" className="flex h-11 w-10 items-center justify-center rounded-lg active:bg-white/15"><Icon name="back" size={24} /></Link>
+        <BackArrow fallback="/" label="Back" />
         <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
           <Score name={names.home} sets={state?.setsWon.home ?? 0} pts={set?.score.home ?? 0} align="right" />
           <span className="text-center text-xs font-semibold text-[#9fb0cc]">

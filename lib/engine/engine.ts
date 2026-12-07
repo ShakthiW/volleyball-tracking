@@ -17,6 +17,8 @@ export interface Rally {
   serving: Side;
   /** rotation of each team when the rally started (positions[0] = P1) */
   rot: Record<Side, number[]>;
+  /** each team's lineup as it stood for this rally: a later substitution changes who the libero replaces from then on only */
+  lineups: Record<Side, Lineup>;
   touches: Touch[];
   winner?: Side;
   reason?: RallyReason;
@@ -121,6 +123,7 @@ function newRally(set: SetState): Rally {
     scoreBefore: { ...set.score },
     serving: set.serving,
     rot: { home: [...set.rot.home], away: [...set.rot.away] },
+    lineups: set.lineups,
     touches: [],
   };
 }
@@ -192,7 +195,10 @@ function apply(s: MatchState, e: MatchEvent): void {
           [e.side]: { ...lu, liberoReplaces: lu.liberoReplaces.map((j) => (j === e.out ? e.in : j)) },
         };
       }
-      if (s.rally) s.rally.rot[e.side] = [...pos];
+      if (s.rally) {
+        s.rally.rot[e.side] = [...pos];
+        s.rally.lineups = set.lineups;
+      }
       return;
     }
     case "timeout": {
@@ -216,10 +222,12 @@ function apply(s: MatchState, e: MatchEvent): void {
 
 export const currentSet = (s: MatchState): SetState | undefined => s.sets.at(-1);
 
+/** Who serves the rally being entered: the player in P1, or the libero in their place where the rules allow it. */
 export function currentServer(s: MatchState): { side: Side; jersey: number } | null {
   const set = currentSet(s);
   if (!set || !s.rally) return null;
-  return { side: set.serving, jersey: set.rot[set.serving][0] };
+  const p1 = onCourt(s, set.serving).find((p) => p.slot === 0);
+  return { side: set.serving, jersey: p1?.jersey ?? set.rot[set.serving][0] };
 }
 
 export interface OnCourtPlayer {
@@ -251,14 +259,25 @@ export function onCourt(s: MatchState, side: Side): OnCourtPlayer[] {
 export const isFrontSlot = (slot: number) => slot === 1 || slot === 2 || slot === 3;
 
 /**
- * Rotation number named by the setter's position (rotation 1 = setter in P1).
- * Falls back to the first-listed starter's position when no setter is known.
+ * Rotation number named by the setter's position (rotation 1 = setter in P1). With no setter on court (the setter
+ * was substituted, or nobody is listed as one), it follows the seat the starting setter (or the first-listed
+ * starter) began the set in: substitutes take over a seat, so counting how far the team has rotated since the set
+ * started finds that seat whoever sits in it now.
  */
 export function rotationNumber(setup: MatchSetup, side: Side, rot: number[], lineup: Lineup): number {
   const setter = setup[side].roster.find((p) => p.position === "S" && rot.includes(p.jersey));
-  const anchor = setter?.jersey ?? lineup.positions[0];
-  const i = rot.indexOf(anchor);
-  return i < 0 ? 1 : i + 1;
+  if (setter) return rot.indexOf(setter.jersey) + 1;
+  const start = lineup.positions;
+  const n = rot.length || 6;
+  // how many places the team has rotated: the shift that lines up the most unchanged players
+  let turns = 0;
+  let best = -1;
+  for (let k = 0; k < n; k++) {
+    const same = rot.filter((j, i) => j === start[(i + k) % n]).length;
+    if (same > best) [best, turns] = [same, k];
+  }
+  const seatAtStart = Math.max(0, start.findIndex((j) => setup[side].roster.some((p) => p.jersey === j && p.position === "S")));
+  return ((seatAtStart - turns + n) % n) + 1;
 }
 
 export function setterOnCourt(s: MatchState, side: Side): number | undefined {

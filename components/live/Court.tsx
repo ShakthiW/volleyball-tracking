@@ -42,7 +42,9 @@ interface Props {
   onGesture: (g: Gesture) => void;
 }
 
-const MARGIN = 1.0; // metres of free zone drawn around the court
+const MARGIN = 1.0; // metres of free zone drawn beside the court
+/** metres drawn behind each end line: room for the server standing 0.8 m back, their token and the team name */
+const END_MARGIN = 1.8;
 
 export function Court({ tokens, arrows, ball, ghosts = [], flip, colors, names, onGesture }: Props) {
   const wrap = useRef<HTMLDivElement>(null);
@@ -58,7 +60,7 @@ export function Court({ tokens, arrows, ball, ghosts = [], flip, colors, names, 
   }, []);
 
   const { w, h } = size;
-  const k = Math.min(w / (9 + 2 * MARGIN), h / (18 + 2 * MARGIN)) || 1;
+  const k = Math.min(w / (9 + 2 * MARGIN), h / (18 + 2 * END_MARGIN)) || 1;
   const ox = (w - 9 * k) / 2;
   const oy = (h - 18 * k) / 2;
   const X = (p: Pt) => ox + (flip ? 9 - p.y : p.y) * k;
@@ -167,7 +169,8 @@ export function Court({ tokens, arrows, ball, ghosts = [], flip, colors, names, 
           <text x={ox} y={oy + 18 * k + Math.min(MARGIN * k, 26) - 6} fontSize={13} fill="#fff" fontWeight={700} pointerEvents="none">
             {names[bottomSide]}
           </text>
-          <text x={ox} y={oy - 8} fontSize={13} fill="#fff" fontWeight={700} pointerEvents="none">
+          {/* top team's name on the right: their server stands back on the left (as seen from the bottom) */}
+          <text x={ox + 9 * k} y={oy - 8} fontSize={13} fill="#fff" fontWeight={700} textAnchor="end" pointerEvents="none">
             {names[flip ? "home" : "away"]}
           </text>
 

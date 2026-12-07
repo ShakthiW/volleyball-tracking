@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Bar, BarChart, CartesianGrid, Cell, LabelList, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { CHART_SURFACE, SLOTS } from "@/lib/chart-colors";
+import { ATTACK_COLORS, CHART_SURFACE, SLOTS } from "@/lib/chart-colors";
 import { attackers, compare, LOWER_IS_BETTER, POINT_KINDS, pointsBy, rotations, runs, scoreFlow, type CompareRow } from "@/lib/engine/analytics";
 import type { MatchState } from "@/lib/engine/engine";
 import { plusMinus, type PlayerSource } from "@/lib/engine/player";
@@ -275,10 +275,12 @@ export function RotationChart({ state, side }: { state: MatchState; side: Side }
 export function AttackChart({ state, side }: { state: MatchState; side: Side }) {
   const data = attackers(state, side).map((a) => ({ ...a, who: `#${a.jersey}` }));
   if (!data.length) return null;
-  const parts: ["kill" | "error" | "play", string, string][] = [
-    ["kill", "Kill", SLOTS[0]],
-    ["error", "Error or blocked", SLOTS[1]],
-    ["play", "Kept in play", SLOTS[2]],
+  // same colours as "What each attack became" in Player by player
+  const parts: ["kill" | "error" | "blocked" | "play", string, string][] = [
+    ["kill", "Kill", ATTACK_COLORS.kill],
+    ["error", "Error", ATTACK_COLORS.error],
+    ["blocked", "Blocked", ATTACK_COLORS.blocked],
+    ["play", "Kept in play", ATTACK_COLORS.play],
   ];
   const fmt = (e: number | null) => (e === null ? "–" : e.toFixed(3).replace(/^0/, "").replace(/^-0/, "-"));
   return (
@@ -328,14 +330,16 @@ export function PlusMinusChart({ source, names }: { source: PlayerSource; names:
   const data = plusMinus(source).map((p) => ({ ...p, who: `#${p.jersey}`, label: signed(p.pm) }));
   if (!data.length) return null;
   const max = Math.max(1, ...data.map((d) => Math.abs(d.pm)));
+  // room past the longest bar on both sides, so its number never runs into the jersey labels
+  const room = max * 1.35 + 1;
   const [up, down] = [SLOTS[0], SLOTS[1]];
   return (
     <ChartCard title="Plus/minus" sub="Points won minus points lost while each player was on court, liberos included.">
       <Legend items={[["Team ahead with them on", up], ["Team behind", down]]} />
       <div style={{ height: data.length * 30 + 10 }}>
         <ResponsiveContainer width="100%" height="100%">
-          <BarChart data={data} layout="vertical" margin={{ top: 0, right: 34, bottom: 0, left: -12 }} barCategoryGap={5}>
-            <XAxis type="number" hide domain={[-max, max]} />
+          <BarChart data={data} layout="vertical" margin={{ top: 0, right: 8, bottom: 0, left: -12 }} barCategoryGap={5}>
+            <XAxis type="number" hide domain={[-room, room]} />
             <YAxis type="category" dataKey="who" tick={{ ...tick, fill: INK, fontWeight: 700, fontSize: 12 }} tickLine={false} axisLine={false} width={44} />
             <ReferenceLine x={0} stroke="rgba(255,255,255,0.35)" />
             <Tooltip

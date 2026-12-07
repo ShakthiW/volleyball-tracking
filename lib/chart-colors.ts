@@ -9,6 +9,9 @@ export const CHART_SURFACE = "#10306a";
 /** reference categorical slots, stepped for this dark surface and validated as a set (contrast, CVD) */
 export const SLOTS = ["#338ced", "#e76624", "#00a888", "#d28e05"] as const;
 
+/** What an attack became, in the same colour on every chart. */
+export const ATTACK_COLORS = { kill: SLOTS[0], error: SLOTS[1], blocked: SLOTS[2], play: SLOTS[3] } as const;
+
 const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
 const toHex = (c: number[]) => `#${c.map((v) => Math.round(Math.min(1, Math.max(0, v)) * 255).toString(16).padStart(2, "0")).join("")}`;
 const lin = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);

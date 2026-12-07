@@ -82,7 +82,7 @@ async function Report({ params }: { params: Promise<{ id: string }> }) {
             <H2>Player by player</H2>
             <p className="-mt-1 mb-2 text-sm text-muted">Pick a player for their attacking, serving and passing across these matches.</p>
             <div className="rounded-xl bg-fzd p-3 text-white">
-              <PlayerAnalytics source={{ players: r.players, shots: r.shots, serves: r.serves, receives: r.receives, court: r.court }} roster={players} color={team.color} />
+              <PlayerAnalytics source={{ players: r.players, shots: r.shots, attacks: r.attacks, serves: r.serves, receives: r.receives, court: r.court }} roster={players} color={team.color} />
             </div>
           </div>
 

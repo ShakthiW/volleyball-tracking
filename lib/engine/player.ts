@@ -1,5 +1,5 @@
 import { clamp, zoneOf } from "./court";
-import { directions, serveZones, type CourtTime, type Reception, type Serve, type Shot } from "./report";
+import { directions, serveZones, type Attack, type CourtTime, type Reception, type Serve, type Shot } from "./report";
 import { PASS_RATING, type PlayerStats } from "./stats";
 import type { Grade } from "./types";
 
@@ -8,6 +8,7 @@ import type { Grade } from "./types";
 export interface PlayerSource {
   players: Record<number, PlayerStats>;
   shots: Shot[];
+  attacks: Attack[];
   serves: Serve[];
   receives: Reception[];
   court: Record<number, CourtTime>;
@@ -68,9 +69,11 @@ export const ATTACK_ZONES = [4, 3, 2, 7, 8, 9, 5, 6, 1];
 export function playerDetail(src: PlayerSource, jersey: number) {
   const p = src.players[jersey];
   const shots = src.shots.filter((s) => s.jersey === jersey);
+  // rates by situation use every attack, including those entered without a takeoff or landing
+  const all = src.attacks.filter((s) => s.jersey === jersey);
   const serves = src.serves.filter((s) => s.jersey === jersey);
   const passes = src.receives.filter((r) => r.jersey === jersey);
-  const killed = (s: Shot) => s.grade === "#";
+  const killed = (s: Attack) => s.grade === "#";
 
   const outcomes = Object.fromEntries(SERVE_OUTCOMES.map(([k]) => [k, 0])) as Record<ServeOutcome, number>;
   for (const s of serves) {
@@ -78,8 +81,8 @@ export function playerDetail(src: PlayerSource, jersey: number) {
     if (o) outcomes[o]++;
   }
   // a takeoff drawn just outside the court belongs to the nearest zone
-  const zoneAt = (s: Shot) => zoneOf("home", { x: clamp(s.via.x, 0.05, 8.95), y: clamp(s.via.y, 0.05, 8.95) })?.zone;
-  const byZone = Object.fromEntries(ATTACK_ZONES.map((z) => [z, rate(shots.filter((s) => zoneAt(s) === z), killed)]));
+  const zoneAt = (s: Attack) => s.via && zoneOf("home", { x: clamp(s.via.x, 0.05, 8.95), y: clamp(s.via.y, 0.05, 8.95) })?.zone;
+  const byZone = Object.fromEntries(ATTACK_ZONES.map((z) => [z, rate(all.filter((s) => zoneAt(s) === z), killed)]));
 
   return {
     attack: {
@@ -87,11 +90,11 @@ export function playerDetail(src: PlayerSource, jersey: number) {
       /** attacks with a takeoff and landing drawn, for the chart */
       shots,
       directions: directions(shots),
-      goodPass: rate(shots.filter((s) => s.goodPass), killed),
-      poorPass: rate(shots.filter((s) => !s.goodPass), killed),
-      quick: rate(shots.filter((s) => s.tempo === "quick"), killed),
-      high: rate(shots.filter((s) => s.tempo !== "quick"), killed),
-      blockedBy: { none: rate(shots.filter((s) => s.blockers === 0), killed), block: rate(shots.filter((s) => s.blockers > 0), killed) },
+      goodPass: rate(all.filter((s) => s.goodPass), killed),
+      poorPass: rate(all.filter((s) => !s.goodPass), killed),
+      quick: rate(all.filter((s) => s.tempo === "quick"), killed),
+      high: rate(all.filter((s) => s.tempo !== "quick"), killed),
+      blockedBy: { none: rate(all.filter((s) => s.blockers === 0), killed), block: rate(all.filter((s) => s.blockers > 0), killed) },
       byZone: byZone as Record<number, Rate>,
     },
     serve: {

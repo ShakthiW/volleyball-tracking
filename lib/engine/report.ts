@@ -6,15 +6,22 @@ import { computeStats, type Dist, type PlayerStats, type RotSplit, type SetterSt
 import { other, type Grade, type Pt, type Side, type Tempo } from "./types";
 
 /** An attack drawn as if the attacking team played on the home half (x < 9) and hit towards x > 9. */
-export interface Shot {
+/** Every attack, whether or not its takeoff and landing were drawn (points are drawn as if attacking from home). */
+export interface Attack {
   jersey: number;
-  via: Pt;
-  to: Pt;
+  via?: Pt;
+  to?: Pt;
   grade?: Grade;
   tempo?: Tempo;
   blockers: number;
   /** quality of the first contact before the set: true for # or +, or when it was not graded */
   goodPass: boolean;
+}
+
+/** An attack with its takeoff and landing drawn: what the shot charts and directions need. */
+export interface Shot extends Attack {
+  via: Pt;
+  to: Pt;
 }
 
 /** A serve drawn as if served from the home half, landing at x > 9 (to is missing for serves into the net). */
@@ -52,6 +59,8 @@ export interface TeamReport {
   /** who each setter set, by jersey */
   setterTargets: Record<number, SetterTargets>;
   shots: Shot[];
+  /** every attack, drawn or not, for rates that don't need a landing (kill rate by pass, tempo, block) */
+  attacks: Attack[];
   serves: Serve[];
   receives: Reception[];
   /** time on court and plus/minus, by jersey */
@@ -110,6 +119,7 @@ export function buildReport(inputs: ReportInput[]): TeamReport {
     setters: {},
     setterTargets: {},
     shots: [],
+    attacks: [],
     serves: [],
     receives: [],
     court: {},
@@ -164,7 +174,7 @@ export function buildReport(inputs: ReportInput[]): TeamReport {
         if (!rally.winner) continue;
         const won = rally.winner === side;
         const serving = rally.serving === side;
-        for (const { jersey } of startingSix(rally, side, set.lineups[side], state.setup.rules.liberoCanServe)) {
+        for (const { jersey } of startingSix(rally, side, rally.lineups[side], state.setup.rules.liberoCanServe)) {
           const c = (r.court[jersey] ??= { rallies: 0, sets: 0, won: 0, lost: 0, soAtt: 0, soWon: 0, bpAtt: 0, bpWon: 0 });
           c.rallies++;
           if (won) c.won++;
@@ -205,7 +215,9 @@ function walkRally(r: TeamReport, state: MatchState, rally: Rally, side: Side) {
     const before = rally.touches.slice(0, i).reverse();
     const first = before.find((b) => b.side === side && (b.skill === "receive" || b.skill === "dig" || b.skill === "freeball"));
     const goodPass = !first?.grade || first.grade === "#" || first.grade === "+";
-    if (t.via && t.to) r.shots.push({ jersey: t.jersey, via: asHome(side, t.via), to: asHome(side, t.to), grade: t.grade, tempo: t.tempo, blockers: t.blockers?.length ?? 0, goodPass });
+    const a: Attack = { jersey: t.jersey, via: t.via && asHome(side, t.via), to: t.to && asHome(side, t.to), grade: t.grade, tempo: t.tempo, blockers: t.blockers?.length ?? 0, goodPass };
+    r.attacks.push(a);
+    if (a.via && a.to) r.shots.push(a as Shot);
     const setTouch = before.find((b) => b.side === side && b.skill === "set");
     const setter = setTouch?.jersey ?? state.setup[side].roster.find((p) => p.position === "S" && rally.rot[side].includes(p.jersey))?.jersey;
     if (setter === undefined || setter === t.jersey) return;

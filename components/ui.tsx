@@ -53,14 +53,8 @@ export function LinkButton({ href, variant = "primary", icon, className = "", ch
   );
 }
 
-export function BackLink({ href, children }: { href: string; children: ReactNode }) {
-  return (
-    <Link href={href} className="-ml-2 mb-2 inline-flex min-h-11 items-center gap-1 rounded-lg pl-1 pr-3 font-semibold text-fz active:bg-fz/10 dark:text-[#8fb4ff]">
-      <Icon name="back" />
-      {children}
-    </Link>
-  );
-}
+// goes back through history when the parent page is the one you came from (see ./nav)
+export { BackLink } from "./nav";
 
 export function Spinner() {
   return <span aria-hidden="true" className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent motion-reduce:animate-none" />;

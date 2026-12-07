@@ -56,7 +56,7 @@ describe("match analytics", () => {
   });
 
   it("lists attackers and rotations", () => {
-    expect(attackers(state, "home")).toEqual([{ jersey: 8, kill: 1, error: 0, play: 0, att: 1, eff: 1 }]);
+    expect(attackers(state, "home")).toEqual([{ jersey: 8, kill: 1, error: 0, blocked: 0, play: 0, att: 1, eff: 1 }]);
     const rot = rotations(state, "home");
     expect(rot).toHaveLength(6);
     expect(rot.some((r) => r.so === 100)).toBe(true);

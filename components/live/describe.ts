@@ -9,7 +9,7 @@ export const REASON: Record<string, string> = {
   block: "Block",
   attack_error: "Attack error",
   serve_error: "Serve error",
-  reception_error: "Pass error",
+  reception_error: "Ace (pass shanked)",
   fault: "Fault",
   other: "Point",
 };

@@ -111,7 +111,7 @@ function TeamStats({ state, side, colors, tabs }: { state: MatchState; side: Sid
       <div className="overflow-x-auto">
         <table className="w-full min-w-[22rem] text-sm">
           <thead className="text-xs text-[#9fb0cc]">
-            <tr><th className="py-1 text-left">#</th><th className={cell}>Att</th><th className={cell}>K</th><th className={cell}>E</th><th className={cell}>Eff</th><th className={cell}>Srv</th><th className={cell}>Ace</th><th className={cell}>SE</th><th className={cell}>Pass</th><th className={cell}>Blk</th></tr>
+            <tr><th className="py-1 text-left">#</th><th className={cell}>Att</th><th className={cell}>K</th><th className={cell} title="Hitting errors">E</th><th className={cell} title="Blocked">B</th><th className={cell}>Eff</th><th className={cell}>Srv</th><th className={cell}>Ace</th><th className={cell}>SE</th><th className={cell}>Pass</th><th className={cell}>Blk</th></tr>
           </thead>
           <tbody>
             {players.map((p) => {
@@ -121,7 +121,8 @@ function TeamStats({ state, side, colors, tabs }: { state: MatchState; side: Sid
                   <td className="py-1.5 font-display text-base font-bold">{p.j}</td>
                   <td className={cell}>{p.attack.att || ""}</td>
                   <td className={cell}>{p.attack.kill || ""}</td>
-                  <td className={cell}>{p.attack.err + p.attack.blocked || ""}</td>
+                  <td className={cell}>{p.attack.err || ""}</td>
+                  <td className={cell}>{p.attack.blocked || ""}</td>
                   <td className={cell}>{e === null ? "" : e.toFixed(3).replace(/^0/, "").replace(/^-0/, "-")}</td>
                   <td className={cell}>{p.serve.att || ""}</td>
                   <td className={cell}>{p.serve.ace || ""}</td>

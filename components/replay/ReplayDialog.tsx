@@ -6,6 +6,7 @@ import { describeTouch, REASON } from "@/components/live/describe";
 import type { MatchState, Rally } from "@/lib/engine/engine";
 import { buildReplay, roleMap } from "@/lib/engine/replay";
 import type { Side } from "@/lib/engine/types";
+import { useCloseOnBack } from "@/components/nav";
 import type { Controls, View } from "./ReplayScene";
 
 // three.js loads only when someone opens a replay, never with the live court.
@@ -20,7 +21,7 @@ const VIEWS: [View, string][] = [
 ];
 
 export function ReplayDialog({ state, rally, names, colors, onClose }: { state: MatchState; rally: Rally; names: Record<Side, string>; colors: Record<Side, string>; onClose: () => void }) {
-  const replay = useMemo(() => buildReplay(rally, state.setup, state.sets[rally.set - 1].lineups), [rally, state.setup, state.sets]);
+  const replay = useMemo(() => buildReplay(rally, state.setup), [rally, state.setup]);
   const roles = useMemo(() => roleMap(state.setup, replay), [state.setup, replay]);
   const controls = useRef<Controls | null>(null);
   const slider = useRef<HTMLInputElement>(null);
@@ -30,6 +31,7 @@ export function ReplayDialog({ state, rally, names, colors, onClose }: { state: 
   const [slow, setSlow] = useState(false);
   const [view, setView] = useState<View>("broadcast");
   const [beat, setBeat] = useState(-1);
+  useCloseOnBack(onClose);
 
   const lastAttack = rally.touches.findLast((t) => t.skill === "attack");
   const behind: Side = lastAttack?.side ?? rally.serving;

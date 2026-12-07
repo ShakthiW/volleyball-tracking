@@ -106,7 +106,7 @@ function apexOf(skill: Skill, t: Touch, h0: number, h1: number): number | null {
   }
 }
 
-export function buildReplay(rally: Rally, setup: MatchSetup, lineups: Record<Side, Lineup>): Replay {
+export function buildReplay(rally: Rally, setup: MatchSetup, lineups: Record<Side, Lineup> = rally.lineups): Replay {
   const actors = new Map<string, Actor>();
   for (const side of [rally.serving, other(rally.serving)] as Side[])
     for (const p of startingSix(rally, side, lineups[side], setup.rules.liberoCanServe)) {

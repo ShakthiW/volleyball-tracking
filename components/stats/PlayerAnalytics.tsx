@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { ShotChart, ZoneMap } from "@/components/charts";
-import { lift, SLOTS } from "@/lib/chart-colors";
+import { ATTACK_COLORS, lift, SLOTS } from "@/lib/chart-colors";
 import { activePlayers, ATTACK_ZONES, PASS_GRADES, playerDetail, SERVE_OUTCOMES, type PlayerDetail, type PlayerSource, type Rate } from "@/lib/engine/player";
 import type { Direction } from "@/lib/engine/court";
 
@@ -92,16 +92,16 @@ export function PlayerAnalytics({ source, roster, color, label = "Player" }: { s
             <div className="mb-3 grid grid-cols-3 gap-2">
               <Tile v={pctOf({ n: d.attack.kill, of: d.attack.att })} unit="%" label="Kill rate" sub={`${d.attack.kill} of ${d.attack.att}`} />
               <Tile text={dec3(d.attack.att ? (d.attack.kill - d.attack.err - d.attack.blocked) / d.attack.att : null)} label="Efficiency" sub="(K − E − B) ÷ att" />
-              <Tile text={String(d.attack.err + d.attack.blocked)} label="Errors" sub={`${d.attack.blocked} blocked`} />
+              <Tile text={String(d.attack.err)} label="Errors" sub={`plus ${d.attack.blocked} blocked`} />
             </div>
             <Section title="What each attack became">
               <Stack
                 total={d.attack.att}
                 parts={[
-                  ["Kill", d.attack.kill, SLOTS[0]],
-                  ["Error", d.attack.err, SLOTS[1]],
-                  ["Blocked", d.attack.blocked, SLOTS[2]],
-                  ["Kept in play", d.attack.att - d.attack.kill - d.attack.err - d.attack.blocked, SLOTS[3]],
+                  ["Kill", d.attack.kill, ATTACK_COLORS.kill],
+                  ["Error", d.attack.err, ATTACK_COLORS.error],
+                  ["Blocked", d.attack.blocked, ATTACK_COLORS.blocked],
+                  ["Kept in play", d.attack.att - d.attack.kill - d.attack.err - d.attack.blocked, ATTACK_COLORS.play],
                 ]}
               />
             </Section>

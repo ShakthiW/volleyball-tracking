@@ -2,7 +2,7 @@
 // the 3D replay plays (see ./replay), so the 2D diagram and the 3D view always agree.
 import { rotationNumber, type MatchState, type Rally } from "./engine";
 import { actorAt, ballAt, type Replay } from "./replay";
-import type { Pt, Side, Skill } from "./types";
+import { isAce, type Pt, type Side, type Skill } from "./types";
 
 export interface RallyRef {
   set: number;
@@ -59,7 +59,8 @@ export function frameAt(replay: Replay, rally: Rally, step: number): Frame {
 
 export type RallyFilter = "all" | "home" | "away" | "kill" | "ace" | "error" | "block";
 
-const ERRORS = new Set(["attack_error", "serve_error", "reception_error", "fault"]);
+// a shanked pass is an ace (see isAce), not an error
+const ERRORS = new Set(["attack_error", "serve_error", "fault"]);
 
 export function matches(r: Rally, f: RallyFilter): boolean {
   switch (f) {
@@ -70,6 +71,8 @@ export function matches(r: Rally, f: RallyFilter): boolean {
       return r.winner === f;
     case "error":
       return ERRORS.has(r.reason ?? "");
+    case "ace":
+      return isAce(r.reason);
     default:
       return r.reason === f;
   }
@@ -105,7 +108,7 @@ export function matchesQuery(state: MatchState, ref: RallyRef, q: RallyQuery): b
   if (q.player && !playerTouches(ref.rally, q.player).length) return false;
   if (q.rotation) {
     const { side, n } = q.rotation;
-    if (rotationNumber(state.setup, side, ref.rally.rot[side], state.sets[ref.set - 1].lineups[side]) !== n) return false;
+    if (rotationNumber(state.setup, side, ref.rally.rot[side], ref.rally.lineups[side]) !== n) return false;
   }
   return true;
 }

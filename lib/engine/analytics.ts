@@ -40,7 +40,7 @@ const KIND: Record<RallyReason, PointKind> = {
   block: "block",
   attack_error: "error",
   serve_error: "error",
-  reception_error: "error",
+  reception_error: "ace", // a shanked pass is the server's ace
   fault: "error",
   other: "error",
 };
@@ -133,11 +133,11 @@ export function compare(state: MatchState): CompareRow[] {
 /** Lower is better for these rows; the bar for the better side is the highlighted one. */
 export const LOWER_IS_BETTER = new Set(["Serve errors"]);
 
-/** One team's attackers: kills, errors (incl. blocked) and balls kept in play, most attempts first. */
+/** One team's attackers: kills, hitting errors, blocked and balls kept in play, most attempts first. */
 export function attackers(state: MatchState, side: Side) {
   const r = buildReport([{ state, side }]);
   return Object.entries(r.players)
-    .map(([j, p]) => ({ jersey: Number(j), kill: p.attack.kill, error: p.attack.err + p.attack.blocked, play: p.attack.att - p.attack.kill - p.attack.err - p.attack.blocked, att: p.attack.att, eff: eff(p.attack) }))
+    .map(([j, p]) => ({ jersey: Number(j), kill: p.attack.kill, error: p.attack.err, blocked: p.attack.blocked, play: p.attack.att - p.attack.kill - p.attack.err - p.attack.blocked, att: p.attack.att, eff: eff(p.attack) }))
     .filter((a) => a.att > 0)
     .sort((a, b) => b.att - a.att || a.jersey - b.jersey);
 }

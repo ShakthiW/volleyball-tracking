@@ -1,10 +1,10 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Icon, type IconName } from "@/components/icons";
 import { describeTouch, REASON } from "@/components/live/describe";
+import { BackArrow } from "@/components/nav";
 import type { Controls, View } from "@/components/replay/ReplayScene";
 import { replay as replayMatch } from "@/lib/engine/engine";
 import { buildReplay, roleMap, type Replay } from "@/lib/engine/replay";
@@ -50,7 +50,7 @@ export function MatchReview({ matchId, setup, events, colors, start }: { matchId
   const [slow, setSlow] = useState(false);
   const cur = list[Math.min(pos.rally, list.length - 1)];
 
-  const rp = useMemo(() => (cur ? buildReplay(cur.rally, setup, state.sets[cur.set - 1].lineups) : null), [cur, setup, state.sets]);
+  const rp = useMemo(() => (cur ? buildReplay(cur.rally, setup) : null), [cur, setup]);
   const roles = useMemo(() => (rp ? roleMap(setup, rp) : {}), [setup, rp]);
   const steps = cur ? stepCount(cur.rally) : 0;
   const frame = useMemo(() => (cur && rp ? frameAt(rp, cur.rally, pos.step) : null), [cur, rp, pos.step]);
@@ -199,9 +199,7 @@ export function MatchReview({ matchId, setup, events, colors, start }: { matchId
   return (
     <div className="fixed inset-0 flex flex-col bg-fzd text-white">
       <header className="flex items-center gap-1 bg-navy px-2 pb-2 pt-[max(8px,env(safe-area-inset-top))]">
-        <Link href={`/matches/${matchId}`} aria-label="Back to the match" className="flex h-11 w-11 items-center justify-center rounded-lg active:bg-white/15">
-          <Icon name="back" size={24} />
-        </Link>
+        <BackArrow fallback={`/matches/${matchId}`} label="Back to the match" to />
         <div className="min-w-0 flex-1 text-center">
           <p className="truncate text-xs font-semibold text-[#9fb0cc]">Step through · {names.home} vs {names.away}</p>
           {cur && <Scoreline rally={cur.rally} names={names} />}

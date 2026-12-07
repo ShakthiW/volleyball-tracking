@@ -98,6 +98,7 @@ export type RallyReason =
   | "block"
   | "attack_error"
   | "serve_error"
+  /** the pass failed: counted as the server's ace everywhere (see isAce) */
   | "reception_error"
   | "fault"
   | "other";
@@ -134,3 +135,6 @@ export function makeBatch(inputs: EventInput[], now: Date = new Date()): MatchEv
   const g = inputs.length > 1 ? crypto.randomUUID() : undefined;
   return inputs.map((i) => makeEvent(i, now, g));
 }
+
+/** One rule for aces: the serve scored outright, or the receiver could not keep it in play (a shanked pass). */
+export const isAce = (reason: RallyReason | undefined) => reason === "ace" || reason === "reception_error";

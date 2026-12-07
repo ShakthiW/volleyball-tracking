@@ -3,6 +3,10 @@ import { currentServer, lastTouchEvent, lastUndoable, onCourt, replay, rotationN
 import { attackCombo, shotDirection, slotPoint, zoneOf } from "./court";
 import { phaseOf } from "./flow";
 import { computeStats } from "./stats";
+import { pointsBy } from "./analytics";
+import { playerDetail } from "./player";
+import { buildReport } from "./report";
+import { matches } from "./review";
 import { makeBatch, makeEvent, RULES, type EventInput, type Lineup, type MatchEvent, type MatchSetup, type Side } from "./types";
 
 const setup: MatchSetup = {
@@ -248,5 +252,65 @@ describe("stats", () => {
     expect(st.players.home[7].attack).toMatchObject({ att: 1, kill: 1 });
     expect(st.setter.home[1].byPass.good.OH).toBe(1);
     expect(st.players.home[5].receive.n).toBe(1);
+  });
+});
+
+// ---------- fixes from the audit ----------
+
+describe("consistency fixes", () => {
+  const ncaa: MatchSetup = { ...setup, rules: { ...setup.rules, liberoCanServe: true } };
+  // home receives first; after five home side-outs middle #15 reaches P1 with home serving
+  const toMiddleServing = () => {
+    let events = log(start("away"));
+    for (let i = 0; i < 5; i++) events = events.concat(log(point("home"), point("away")));
+    return events.slice(0, -1);
+  };
+
+  it("names the libero as the server where the rules let them serve", () => {
+    expect(currentServer(replay(ncaa, toMiddleServing()))).toEqual({ side: "home", jersey: 5 });
+    expect(currentServer(replay(setup, toMiddleServing()))).toEqual({ side: "home", jersey: 15 });
+  });
+
+  it("keeps each rally's own lineup when a substitution comes later in the set", () => {
+    // #15 (P6, replaced by the libero) is substituted by #20 after the first rally
+    const s = replay(setup, log(start("home"), point("home"), { type: "sub", side: "home", out: 15, in: 20 }, point("home")));
+    const [r1, r2] = s.sets[0].rallies;
+    expect(r1.lineups.home.liberoReplaces).toEqual([12, 15]);
+    expect(r2.lineups.home.liberoReplaces).toEqual([12, 20]);
+    const court = buildReport([{ state: s, side: "home" }]).court;
+    expect(court[5].rallies).toBe(2); // the libero played both
+    expect(court[15]).toBeUndefined(); // #15 never stood on court: the libero was in for them
+  });
+
+  it("keeps counting rotations when the setter is substituted", () => {
+    // away serves, home sides out (setter #1 moves to P6 = rotation 6), then #1 is replaced by #20
+    const s = replay(setup, log(start("away"), point("home"), { type: "sub", side: "home", out: 1, in: 20 }));
+    expect(s.sets[0].rot.home).toEqual([7, 12, 4, 9, 15, 20]);
+    expect(rotationNumber(setup, "home", s.sets[0].rot.home, homeLineup)).toBe(6);
+  });
+
+  it("counts a shanked pass as the server's ace everywhere", () => {
+    const s = replay(
+      setup,
+      log(
+        start("home"),
+        { type: "touch", touch: { side: "home", jersey: 1, skill: "serve", grade: "#" } },
+        { type: "touch", touch: { side: "away", jersey: 3, skill: "receive", grade: "=" } },
+        { type: "rally_end", winner: "home", reason: "reception_error" },
+      ),
+    );
+    const r = s.sets[0].rallies[0];
+    expect(computeStats(s).players.home[1].serve.ace).toBe(1);
+    expect(pointsBy(s).home.ace).toBe(1);
+    expect(matches(r, "ace")).toBe(true);
+    expect(matches(r, "error")).toBe(false);
+  });
+
+  it("counts attacks entered without a takeoff or landing in the kill rates", () => {
+    const s = replay(setup, log(start("away"), { type: "touch", touch: { side: "home", jersey: 7, skill: "attack", grade: "#" } }, { type: "rally_end", winner: "home", reason: "kill" }));
+    const d = playerDetail(buildReport([{ state: s, side: "home" }]), 7);
+    expect(d.attack.shots).toHaveLength(0);
+    expect(d.attack.goodPass).toEqual({ n: 1, of: 1 });
+    expect(d.attack.high).toEqual({ n: 1, of: 1 });
   });
 });
