@@ -165,20 +165,7 @@ function apply(s: MatchState, e: MatchEvent): void {
         set.rot[w] = rotate(set.rot[w]);
         set.serving = w;
       }
-      const target = setTarget(s.setup, set.n);
-      const a = set.score[w];
-      const b = set.score[other(w)];
-      if (a >= target && a - b >= 2) {
-        set.winner = w;
-        s.setsWon[w] += 1;
-        s.rally = null;
-        if (s.setsWon[w] >= s.setup.rules.setsToWin) {
-          s.finished = true;
-          s.winner = w;
-        }
-      } else {
-        s.rally = newRally(set);
-      }
+      if (!endSetIfWon(s, set)) s.rally = newRally(set);
       return;
     }
     case "sub": {
@@ -212,9 +199,15 @@ function apply(s: MatchState, e: MatchEvent): void {
       return;
     }
     case "score_fix": {
-      if (!set) return;
+      if (!set || set.winner) return;
       set.score = { home: e.home, away: e.away };
-      if (s.rally) s.rally.scoreBefore = { ...set.score };
+      if (e.serving) set.serving = e.serving;
+      // a corrected score can finish the set, just as a rally would
+      if (endSetIfWon(s, set)) return;
+      if (s.rally) {
+        s.rally.scoreBefore = { ...set.score };
+        s.rally.serving = set.serving;
+      }
       return;
     }
   }
@@ -255,6 +248,22 @@ export function onCourt(s: MatchState, side: Side): OnCourtPlayer[] {
     return { jersey, slot, isLibero: false };
   });
 }
+
+/** Ends the set (and maybe the match) when a side has reached the target with a two-point lead. */
+function endSetIfWon(s: MatchState, set: SetState): boolean {
+  const target = setTarget(s.setup, set.n);
+  const w = SIDES_BY_SCORE(set.score).find((side) => set.score[side] >= target && set.score[side] - set.score[other(side)] >= 2);
+  if (!w) return false;
+  set.winner = w;
+  s.setsWon[w] += 1;
+  s.rally = null;
+  if (s.setsWon[w] >= s.setup.rules.setsToWin) {
+    s.finished = true;
+    s.winner = w;
+  }
+  return true;
+}
+const SIDES_BY_SCORE = (score: Score): Side[] => (score.home >= score.away ? ["home", "away"] : ["away", "home"]);
 
 export const isFrontSlot = (slot: number) => slot === 1 || slot === 2 || slot === 3;
 

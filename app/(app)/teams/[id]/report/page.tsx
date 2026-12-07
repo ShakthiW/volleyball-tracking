@@ -9,7 +9,7 @@ import { getTeamReport } from "@/lib/data";
 import { directions, insights, serveZones, share, type Shot } from "@/lib/engine/report";
 import { eff, pct } from "@/lib/engine/stats";
 
-export const metadata = { title: "Scouting report" };
+export const metadata = { title: "Team report" };
 
 export default function ReportPage({ params }: PageProps<"/teams/[id]/report">) {
   return (
@@ -111,7 +111,7 @@ async function Report({ params }: { params: Promise<{ id: string }> }) {
                 ))}
               </tbody>
             </table>
-            <p className="mt-1 text-xs text-muted">Rotation 1 = setter in P1. SO% counts every rally they received, including the opponent&apos;s serve errors.</p>
+            <p className="mt-1 text-xs text-muted">Rotation 1 = setter in P1. After each side-out the setter moves back one place, so the order runs 1, 6, 5, 4, 3, 2. SO% counts every rally received, including the other team&apos;s serve errors.</p>
           </div>
 
           <H2>Attackers</H2>
@@ -176,7 +176,7 @@ async function Report({ params }: { params: Promise<{ id: string }> }) {
           <H2>Serve and receive</H2>
           <div className="grid gap-4 sm:grid-cols-2 print:grid-cols-2">
             <div className="break-inside-avoid">
-              <p className="mb-1 font-semibold">Where their serves land</p>
+              <p className="mb-1 font-semibold">Where the serves land</p>
               <ZoneMap counts={serveZones(r.serves)} label="Share of serves landing in each zone" />
               <table className="mt-3 w-full text-sm">
                 <thead className="text-xs text-muted"><tr><th className="py-1 text-left">Server</th><th className={th}>Serves</th><th className={th}>Aces</th><th className={th}>Errors</th></tr></thead>
@@ -188,7 +188,7 @@ async function Report({ params }: { params: Promise<{ id: string }> }) {
               </table>
             </div>
             <div className="break-inside-avoid">
-              <p className="mb-1 font-semibold">Their passers</p>
+              <p className="mb-1 font-semibold">Passers</p>
               <table className="w-full text-sm">
                 <thead className="text-xs text-muted"><tr><th className="py-1 text-left">Passer</th><th className={th}>Served</th><th className={th}>Rating</th><th className={th}>Errors</th></tr></thead>
                 <tbody>

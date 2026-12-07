@@ -7,6 +7,7 @@ import type { MatchState, Rally } from "@/lib/engine/engine";
 import { buildReplay, roleMap } from "@/lib/engine/replay";
 import type { Side } from "@/lib/engine/types";
 import { useCloseOnBack } from "@/components/nav";
+import { lift } from "@/lib/chart-colors";
 import type { Controls, View } from "./ReplayScene";
 
 // three.js loads only when someone opens a replay, never with the live court.
@@ -99,7 +100,7 @@ export function ReplayDialog({ state, rally, names, colors, onClose }: { state: 
         <p className="pointer-events-none absolute inset-x-3 top-3 truncate rounded-lg bg-navy/80 px-3 py-2 text-sm font-semibold" aria-live="polite">
           {touch ? (
             <>
-              <span style={{ color: touch.side === "home" ? "#ffd23f" : "#ffb3bd" }}>{names[touch.side]}</span> {describeTouch(touch)}
+              <span style={{ color: lift(colors[touch.side]) }}>{names[touch.side]}</span> {describeTouch(touch)}
             </>
           ) : (
             "Ready to serve"

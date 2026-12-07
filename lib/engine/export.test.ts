@@ -47,7 +47,7 @@ describe("match touches CSV", () => {
     expect(attack).toContain('"Hawks, City"');
     expect(attack).toContain('"Omar ""O"" Haddad",attack,kill,,high');
     expect(rows[3]).toContain("'=Nimal,set");
-    expect(rows[2]).toContain("receive,negative");
+    expect(rows[2]).toContain("receive,poor");
     expect(rows.slice(1).every((r) => !/,[=+\-@]/.test(r.replace(/,-?\d/g, ",0")))).toBe(true);
   });
   it("records the landing zone and coordinates of serves and attacks", () => {

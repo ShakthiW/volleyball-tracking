@@ -118,7 +118,7 @@ export function Chips<T extends string>({ value, options, onChange, label }: { v
           role="radio"
           aria-checked={value === v}
           onClick={() => onChange(v)}
-          className={`min-h-10 rounded-full px-4 text-sm font-semibold transition-colors duration-150 ${value === v ? "bg-navy text-white dark:bg-white dark:text-navy" : "border border-line bg-surface text-ink active:bg-bg"}`}
+          className={`min-h-11 rounded-full px-4 text-sm font-semibold transition-colors duration-150 ${value === v ? "bg-navy text-white dark:bg-white dark:text-navy" : "border border-line bg-surface text-ink active:bg-bg"}`}
         >
           {text}
         </button>

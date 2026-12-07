@@ -9,8 +9,15 @@ export const CHART_SURFACE = "#10306a";
 /** reference categorical slots, stepped for this dark surface and validated as a set (contrast, CVD) */
 export const SLOTS = ["#338ced", "#e76624", "#00a888", "#d28e05"] as const;
 
-/** What an attack became, in the same colour on every chart. */
-export const ATTACK_COLORS = { kill: SLOTS[0], error: SLOTS[1], blocked: SLOTS[2], play: SLOTS[3] } as const;
+/**
+ * Outcomes keep one colour on every chart, the court shot charts included: kill yellow, error red, block teal,
+ * kept in play blue (covered a lighter blue), ace violet. Checked with the dataviz validator on the dark surface
+ * (CVD and normal-vision separation pass; the yellow sits above the lightness band, so bars also carry numbers).
+ */
+export const OUTCOME = { kill: "#f5c518", error: "#ff5a6e", block: "#00a888", play: "#338ced", covered: "#7fd0ff", ace: "#a07cff" } as const;
+
+/** What an attack became. */
+export const ATTACK_COLORS = { kill: OUTCOME.kill, error: OUTCOME.error, blocked: OUTCOME.block, play: OUTCOME.play } as const;
 
 const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
 const toHex = (c: number[]) => `#${c.map((v) => Math.round(Math.min(1, Math.max(0, v)) * 255).toString(16).padStart(2, "0")).join("")}`;

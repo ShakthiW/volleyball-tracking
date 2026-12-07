@@ -53,7 +53,11 @@ export function useBack(href: string, anyPrevious = false) {
     const prev = previousPage();
     if (prev && (anyPrevious || prev === href)) {
       e.preventDefault();
-      router.back();
+      if (guarded) {
+        // step over the guard entry too: this is the coach choosing to leave
+        leave();
+        window.history.go(-2);
+      } else router.back();
     }
   };
 }
@@ -83,8 +87,27 @@ export function BackArrow({ fallback, label, to = false }: { fallback: string; l
 
 /** a back() a closing dialog started, which the next dialog waits for before adding its own entry */
 let pendingBack: Promise<void> | null = null;
-/** set while a link inside a dialog navigates: the dialog's entry is being replaced, so closing must not go back */
+/** set while the page is being left on purpose: dialogs and the back guard must not add or remove entries */
 let leaving = false;
+const leave = () => {
+  leaving = true;
+  setTimeout(() => (leaving = false), 1000);
+};
+/** a back guard's entry sits under the current one (see useBackGuard) */
+let guarded = false;
+
+/** history.back(), with a promise the next dialog or guard waits on before adding its own entry */
+function backOne() {
+  pendingBack = new Promise((done) => {
+    const back = () => {
+      window.removeEventListener("popstate", back);
+      pendingBack = null;
+      done();
+    };
+    window.addEventListener("popstate", back);
+    window.history.back();
+  });
+}
 
 /**
  * While mounted, the phone's back gesture (or the browser's back button) calls `onClose` instead of leaving the page.
@@ -117,17 +140,7 @@ export function useCloseOnBack(onClose: () => void) {
       clearTimeout(t);
       window.removeEventListener("popstate", pop);
       // closed with a button: take our entry off again, unless the user has navigated somewhere else meanwhile
-      if (pushed && !leaving && window.history.state?.__dialog === id) {
-        pendingBack = new Promise((done) => {
-          const back = () => {
-            window.removeEventListener("popstate", back);
-            pendingBack = null;
-            done();
-          };
-          window.addEventListener("popstate", back);
-          window.history.back();
-        });
-      }
+      if (pushed && !leaving && window.history.state?.__dialog === id) backOne();
     };
   }, []);
 }
@@ -146,8 +159,7 @@ export function DialogLink({ href, className, onClick, children }: { href: strin
         if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
         if (window.history.state?.__dialog) {
           e.preventDefault();
-          leaving = true;
-          setTimeout(() => (leaving = false), 1000);
+          leave();
           router.replace(href);
         }
         // close the dialog too: Next keeps the page alive in the background, and it should not be open on return
@@ -157,4 +169,53 @@ export function DialogLink({ href, className, onClick, children }: { href: strin
       {children}
     </Link>
   );
+}
+
+/**
+ * While `active`, a stray back gesture (an edge swipe while drawing on the court, a trackpad swipe, a mouse's back
+ * button) stays on the page and calls `onBlocked`, instead of leaving in the middle of a rally. It keeps one extra
+ * history entry for the same URL under any dialog; the page's own back arrow still leaves (see useBack), and links
+ * work as usual.
+ */
+export function useBackGuard(active: boolean, onBlocked: () => void) {
+  const blocked = useRef(onBlocked);
+  useEffect(() => {
+    blocked.current = onBlocked;
+  });
+  // effects are cleaned up both when `active` turns off and when the page goes away; only the first takes the entry off
+  const away = useRef(false);
+  useEffect(() => {
+    away.current = false;
+    return () => {
+      away.current = true;
+    };
+  }, []);
+  useEffect(() => {
+    if (!active) return;
+    const url = window.location.href;
+    let alive = true;
+    const arm = () => {
+      if (!alive || window.location.href !== url) return;
+      if (!window.history.state?.__guard) window.history.pushState({ ...window.history.state, __guard: true }, "", url);
+      guarded = true;
+    };
+    const t = setTimeout(() => (pendingBack ? pendingBack.then(arm) : arm()), 0);
+    const pop = () => {
+      // back from a dialog lands on the guard (its entry carries __guard too); stepping off the guard is the stray back
+      if (!alive || leaving || window.location.href !== url || window.history.state?.__guard) return;
+      guarded = false;
+      arm();
+      blocked.current();
+    };
+    window.addEventListener("popstate", pop);
+    return () => {
+      alive = false;
+      clearTimeout(t);
+      window.removeEventListener("popstate", pop);
+      const wasGuarded = guarded;
+      guarded = false;
+      // the guard turned off with the page still showing (the match ended): take its entry off again
+      if (wasGuarded && !away.current && !leaving && window.location.href === url && window.history.state?.__guard && !window.history.state?.__dialog) backOne();
+    };
+  }, [active]);
 }

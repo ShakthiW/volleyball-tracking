@@ -98,7 +98,7 @@ export async function getMatch(id: string) {
       homeColor: homeTeam.color,
       awayColor: awayTeam.color,
       eventCount: sql<number>`(select count(*)::int from ${matchEvent} where ${matchEvent.matchId} = ${match.id})`,
-      lastEventId: sql<string | null>`(select ${matchEvent.id} from ${matchEvent} where ${matchEvent.matchId} = ${match.id} order by ${matchEvent.seq} desc limit 1)`,
+      lastEventId: sql<string | null>`(select ${matchEvent.id} from ${matchEvent} where ${matchEvent.matchId} = ${match.id} order by ${matchEvent.seq} desc, ${matchEvent.t} desc, ${matchEvent.id} desc limit 1)`,
     })
     .from(match)
     .leftJoin(homeTeam, eq(homeTeam.id, match.homeTeamId))
@@ -134,7 +134,8 @@ export async function readEvents(userId: string, matchId: string, fromSeq = 0): 
     .select({ payload: matchEvent.payload })
     .from(matchEvent)
     .where(and(eq(matchEvent.matchId, matchId), eq(matchEvent.userId, userId), sql`${matchEvent.seq} >= ${fromSeq}`))
-    .orderBy(asc(matchEvent.seq));
+    // seq, then the time recorded: a match saved before stale copies were refused can hold two entries at one seq
+    .orderBy(asc(matchEvent.seq), asc(matchEvent.t), asc(matchEvent.id));
   return rows.map((r) => r.payload);
 }
 
@@ -164,7 +165,7 @@ async function reportFor(userId: string, teamId: string) {
       .from(matchEvent)
       .innerJoin(match, eq(match.id, matchEvent.matchId))
       .where(and(eq(matchEvent.userId, userId), inTeam))
-      .orderBy(asc(matchEvent.matchId), asc(matchEvent.seq)),
+      .orderBy(asc(matchEvent.matchId), asc(matchEvent.seq), asc(matchEvent.t), asc(matchEvent.id)),
   ]);
   if (!t) return null;
 

@@ -3,11 +3,8 @@ import { zoneOf } from "./court";
 import type { MatchState } from "./engine";
 import type { TeamReport } from "./report";
 import { eff } from "./stats";
-import { other, type Grade, type MatchSetup, type Pt, type Side, type Touch } from "./types";
+import { gradeWord, other, type MatchSetup, type Pt, type Side, type Touch } from "./types";
 
-/** Grades as words: the symbols (=, -, +) would be read as formulas by spreadsheet apps. */
-const GRADE_WORD: Record<Grade, string> = { "#": "perfect", "+": "positive", "!": "ok", "-": "negative", "/": "poor", "=": "error" };
-const ATTACK_WORD: Record<Grade, string> = { "#": "kill", "+": "positive", "!": "covered", "-": "dug", "/": "blocked", "=": "error" };
 
 /** One CSV cell: quoted when needed, and text that a spreadsheet would run as a formula is defused. */
 export function cell(v: string | number | boolean | null | undefined): string {
@@ -52,7 +49,8 @@ export function matchTouchesCsv(setup: MatchSetup, state: MatchState): string {
       const head = [set.n, i + 1, r.scoreBefore.home, r.scoreBefore.away, team(r.serving)];
       if (!r.touches.length) rows.push([...head, "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", ...end]);
       r.touches.forEach((t, k) => {
-        const grade = t.grade ? (t.skill === "attack" ? ATTACK_WORD : GRADE_WORD)[t.grade] : "";
+        // grades as the same words the app shows (the symbols =, -, + would be read as formulas by spreadsheets)
+        const grade = gradeWord(t.skill, t.grade);
         rows.push([
           ...head, k + 1, team(t.side), t.jersey, player(t.side, t.jersey), t.skill, grade,
           t.serveType, t.tempo, t.combo, t.blockers?.length, landing(t), ...xy(t.from), ...xy(t.via), ...xy(t.to), ...end,

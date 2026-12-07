@@ -36,7 +36,7 @@ export function PlayerAnalytics({ source, roster, color, label = "Player" }: { s
   const who = roster.find((r) => r.jersey === j);
   const d = playerDetail(source, j);
   const dot = lift(color);
-  const counts: Record<Tab, number> = { attack: d.attack.att, serve: d.serve.att, pass: d.pass.n + d.dig.n + d.block.stuff };
+  const counts: Record<Tab, number> = { attack: d.attack.att, serve: d.serve.att, pass: d.pass.n + d.dig.n };
 
   return (
     <div>
@@ -71,7 +71,7 @@ export function PlayerAnalytics({ source, roster, color, label = "Player" }: { s
         <div className="min-w-0">
           <p className="truncate font-display text-2xl font-bold leading-tight">{who?.name || `#${j}`}</p>
           <p className="text-sm text-[#cfdcff]">
-            {[who?.position, `${d.attack.att} attacks`, `${d.serve.att} serves`, `${d.pass.n} passes`].filter(Boolean).join(" · ")}
+            {[who?.position, `${d.attack.att} attacks`, `${d.serve.att} serves`, `${d.pass.n} passes`, d.dig.n ? `${d.dig.n} digs` : null].filter(Boolean).join(" · ")}
           </p>
         </div>
       </div>
@@ -81,7 +81,7 @@ export function PlayerAnalytics({ source, roster, color, label = "Player" }: { s
       <div className="mb-3 grid grid-cols-3 gap-1.5" role="tablist" aria-label="Skill">
         {(["attack", "serve", "pass"] as Tab[]).map((t) => (
           <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={`min-h-11 rounded-lg text-sm font-semibold transition-colors duration-150 ${tab === t ? "bg-ball text-navy" : "bg-white/10 active:bg-white/20"}`}>
-            {t === "attack" ? "Attack" : t === "serve" ? "Serve" : "Passing"} <span className="opacity-70">{counts[t]}</span>
+            {t === "attack" ? "Attack" : t === "serve" ? "Serve" : "Pass & dig"} <span className="opacity-70">{counts[t]}</span>
           </button>
         ))}
       </div>
@@ -165,7 +165,7 @@ export function PlayerAnalytics({ source, roster, color, label = "Player" }: { s
         ))}
 
       {tab === "pass" &&
-        (counts.pass ? (
+        (counts.pass || d.block.stuff ? (
           <>
             <div className="mb-3 grid grid-cols-3 gap-2">
               <Tile text={d.pass.rating === null ? "–" : d.pass.rating.toFixed(2)} label="Pass rating" sub={`${d.pass.n} serves received`} />
@@ -173,7 +173,7 @@ export function PlayerAnalytics({ source, roster, color, label = "Player" }: { s
               <Tile text={String(d.block.stuff)} label="Stuff blocks" sub={`${d.block.touch} touches`} />
             </div>
             {d.pass.n > 0 && (
-              <Section title="Serve receive" sub="Every serve they passed, by grade. Ungraded passes count as good.">
+              <Section title="Passing" sub="Every serve they received, by grade. Ungraded passes count as good.">
                 <Rows rows={PASS_GRADES.map(([g, l]) => ({ label: `${l} ${g}`, n: d.pass.grades[g], of: d.pass.n }))} />
               </Section>
             )}

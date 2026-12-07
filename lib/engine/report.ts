@@ -315,14 +315,14 @@ export function insights(r: TeamReport, label: Label = (j) => `#${j}`, min = 1):
     const [wj, wp] = [...passers].sort((a, b) => avg(a[1]) - avg(b[1]))[0];
     const teamAvg = passers.reduce((a, [, p]) => a + p.receive.sum, 0) / passers.reduce((a, [, p]) => a + p.receive.n, 0);
     if (teamAvg - avg(wp) >= 0.25)
-      out.push(`${label(Number(wj))} is the weakest passer (${avg(wp).toFixed(2)} on ${wp.receive.n} serves, team ${teamAvg.toFixed(2)}): serve them.`);
+      out.push(`${label(Number(wj))} is the weakest passer (${avg(wp).toFixed(2)} on ${wp.receive.n} serves, team ${teamAvg.toFixed(2)}): the obvious serving target.`);
   }
 
   // serving
   const sz = top(serveZones(r.serves));
-  if (sz && sz.total >= need(10) && share(sz.n, sz.total) >= 30) out.push(`Their serves land in zone ${sz.key} most often (${share(sz.n, sz.total)}%).`);
+  if (sz && sz.total >= need(10) && share(sz.n, sz.total) >= 30) out.push(`Serves land in zone ${sz.key} most often (${share(sz.n, sz.total)}%).`);
   const errs = r.serves.filter((s) => s.grade === "=").length;
-  if (r.serves.length >= need(15) && share(errs, r.serves.length) >= 15) out.push(`They miss ${share(errs, r.serves.length)}% of serves: keep the rally alive and let them make the error.`);
+  if (r.serves.length >= need(15) && share(errs, r.serves.length) >= 15) out.push(`${share(errs, r.serves.length)}% of serves are missed (${errs} of ${r.serves.length}).`);
 
   return out;
 }

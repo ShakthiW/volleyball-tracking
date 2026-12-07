@@ -314,3 +314,16 @@ describe("consistency fixes", () => {
     expect(d.attack.high).toEqual({ n: 1, of: 1 });
   });
 });
+
+describe("corrections", () => {
+  it("a score fix can hand the serve over and can finish the set", () => {
+    const s1 = replay(setup, log(start("home"), { type: "score_fix", home: 10, away: 12, serving: "away" }));
+    expect(s1.sets[0].score).toEqual({ home: 10, away: 12 });
+    expect(currentServer(s1)?.side).toBe("away");
+    expect(s1.rally?.scoreBefore).toEqual({ home: 10, away: 12 });
+    const s2 = replay(setup, log(start("home"), { type: "score_fix", home: 25, away: 20 }));
+    expect(s2.sets[0].winner).toBe("home");
+    expect(s2.setsWon.home).toBe(1);
+    expect(phaseOf(s2)).toEqual({ kind: "set_setup", set: 2 });
+  });
+});

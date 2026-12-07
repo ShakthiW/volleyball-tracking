@@ -1,13 +1,14 @@
 "use client";
 
 import { Icon } from "@/components/icons";
-import { BackArrow, DialogLink, useCloseOnBack } from "@/components/nav";
+import { BackArrow, DialogLink, useBackGuard, useCloseOnBack } from "@/components/nav";
 import { useIsOffline } from "@/components/OfflineBanner";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { currentServer, currentSet, lastTouchEvent, onCourt, positionOf, roleBadge, setterOnCourt, type MatchState } from "@/lib/engine/engine";
 import { attackCombo, clamp, dist, fromLocal, serverPoint, sideOfPoint, slotPoint, toLocal, zoneOf } from "@/lib/engine/court";
 import { phaseOf, type Phase } from "@/lib/engine/flow";
-import { other, SIDES, type EventInput, type Grade, type Lineup, type MatchEvent, type MatchSetup, type Pt, type Side, type Tempo, type Touch } from "@/lib/engine/types";
+import { gradeWord, other, SIDES, type EventInput, type Grade, type Lineup, type MatchEvent, type MatchSetup, type Pt, type Side, type Tempo, type Touch } from "@/lib/engine/types";
+import { RotationFix, ScoreFix } from "./Corrections";
 import { Court, type Arrow, type Gesture, type Token, type TokenMark } from "./Court";
 import { RallyList } from "./RallyList";
 import { SetSetup } from "./SetSetup";
@@ -51,15 +52,33 @@ const FIRST_GRADES: { g: Grade; label: string }[] = [
 
 export function LiveMatch({ matchId, setup, colors, initialEvents, savedCount }: { matchId: string; setup: MatchSetup; colors: Record<Side, string>; initialEvents: MatchEvent[]; savedCount: number }) {
   useWakeLock();
-  const { events, state, push, undo, canUndo, sync } = useMatchLog(matchId, setup, initialEvents, savedCount);
+  const { events, state, push, undo, canUndo, sync, unsaved } = useMatchLog(matchId, setup, initialEvents, savedCount);
   // a finished match opens on its stats, read-only, until someone chooses to reopen it for corrections
   const [view, setView] = useState<View>(() => (state.finished ? "stats" : "court"));
   const [reopened, setReopened] = useState(false);
   const locked = state.finished && !reopened;
   const [flip, setFlip] = useState(false);
   const [menu, setMenu] = useState(false);
+  // a stray back gesture mid-rally stays here and says how to leave; the arrow at the top still leaves
+  const [held, setHeld] = useState(0);
+  useBackGuard(!state.finished, () => setHeld((n) => n + 1));
+  useEffect(() => {
+    if (!held) return;
+    const t = setTimeout(() => setHeld(0), 3500);
+    return () => clearTimeout(t);
+  }, [held]);
+  // no swipe-to-go-back animation from a trackpad or an overscrolling drag while drawing on the court
+  useEffect(() => {
+    const html = document.documentElement;
+    const before = html.style.overscrollBehaviorX;
+    html.style.overscrollBehaviorX = "none";
+    return () => {
+      html.style.overscrollBehaviorX = before;
+    };
+  }, []);
   const [timeoutBy, setTimeoutBy] = useState<Side | null>(null);
   const [subFor, setSubFor] = useState<string | null>(null);
+  const [fix, setFix] = useState<"score" | "rotation" | null>(null);
 
   const phase = phaseOf(state);
   const set = currentSet(state);
@@ -302,7 +321,18 @@ export function LiveMatch({ matchId, setup, colors, initialEvents, savedCount }:
         />
       )}
       <ViewTabs view={view} setView={setView} first={between ? `Set ${phase.set} lineups` : state.finished ? "Court" : "Live"} />
-      {menu && <Menu matchId={matchId} onClose={() => setMenu(false)} state={state} names={names} push={push} flip={flip} setFlip={setFlip} onTimeout={setTimeoutBy} />}
+      {sync === "stale" && <StaleNotice unsaved={unsaved} />}
+      {held > 0 && (
+        <p role="status" className="pointer-events-none fixed inset-x-4 top-[calc(env(safe-area-inset-top)+64px)] z-50 mx-auto max-w-sm rounded-xl bg-white px-4 py-3 text-center text-sm font-semibold text-navy shadow-lg">
+          Still scouting, and everything is saved. To leave the match, use the arrow at the top left.
+        </p>
+      )}
+      {menu && <Menu matchId={matchId} onClose={() => setMenu(false)} state={state} names={names} push={push} flip={flip} setFlip={setFlip} onTimeout={setTimeoutBy} onFix={setFix} />}
+      {fix && state.rally && (
+        <Overlay title={fix === "score" ? "Fix the score" : "Fix the rotation"} onClose={() => setFix(null)}>
+          {fix === "score" ? <ScoreFix state={state} names={names} push={push} onDone={() => setFix(null)} /> : <RotationFix state={state} names={names} push={push} onDone={() => setFix(null)} />}
+        </Overlay>
+      )}
       {timeoutBy && (
         <Overlay title="Timeout card" onClose={() => setTimeoutBy(null)}>
           <TimeoutCard state={state} caller={timeoutBy} names={names} />
@@ -330,12 +360,13 @@ function Header({ state, names, sync, canUndo, onUndo, onMenu }: { state: MatchS
   const serving = state.rally?.serving;
   // a save that is waiting for the connection shows as offline, not as saving forever
   const offline = useIsOffline();
-  const shown: SyncState = sync !== "saved" && offline ? "offline" : sync;
+  const shown: SyncState = sync !== "saved" && sync !== "stale" && offline ? "offline" : sync;
   const [word, dot, full] = {
     saved: ["Saved", "bg-[#2ecc71]", "Every rally is saved"],
     saving: ["Saving…", "bg-ball", "Saving the last entry"],
     offline: ["Offline", "bg-opp", "Offline: rallies are kept on this phone and upload when the connection is back"],
     error: ["Retrying", "bg-opp", "Not saved to the server yet: retrying. Rallies are kept on this phone"],
+    stale: ["Not saved", "bg-opp", "Not saved: this match has newer entries from another screen"],
   }[shown];
   return (
     <header className="flex items-center gap-1 bg-navy px-2 pb-2 pt-[max(8px,env(safe-area-inset-top))]">
@@ -347,7 +378,7 @@ function Header({ state, names, sync, canUndo, onUndo, onMenu }: { state: MatchS
           {/* words only when something needs attention: saved and saving change with every tap, and would make the names jump */}
           <span role="status" aria-label={full} title={full} className="mt-0.5 flex items-center justify-center gap-1 text-[11px] leading-none text-white">
             <span aria-hidden="true" className={`h-2 w-2 rounded-full ${dot}`} />
-            {shown === "offline" || shown === "error" ? word : <span className="sr-only">{word}</span>}
+            {shown === "offline" || shown === "error" || shown === "stale" ? word : <span className="sr-only">{word}</span>}
           </span>
         </span>
         <TeamScore name={names.away} sets={state.setsWon.away} pts={set?.score.away ?? 0} serving={serving === "away"} align="left" />
@@ -438,7 +469,7 @@ function Sheet(p: {
           </div>
         ) : (
           <button className="min-h-11 text-sm font-semibold text-[#cfdcff] underline" onClick={() => update((d) => ({ ...d, gradesOpen: true }))}>
-            Grade it (optional{draft.grade ? `: ${draft.grade}` : ""})
+            Grade it (optional{draft.grade ? `: ${gradeWord(phase.kind === "receive" ? "receive" : "dig", draft.grade)}` : ""})
           </button>
         )}
       </div>
@@ -459,7 +490,7 @@ function Sheet(p: {
       <div className="space-y-2">
         <div className="flex gap-2">
           {(["quick", "high"] as Tempo[]).map((t) => (
-            <button key={t} aria-pressed={tempo === t} className={`min-h-10 flex-1 rounded-lg text-sm font-semibold ${tempo === t ? "bg-white text-navy" : "bg-white/10"}`} onClick={() => update((d) => ({ ...d, tempo: t }))}>
+            <button key={t} aria-pressed={tempo === t} className={`min-h-11 flex-1 rounded-lg text-sm font-semibold ${tempo === t ? "bg-white text-navy" : "bg-white/10"}`} onClick={() => update((d) => ({ ...d, tempo: t }))}>
               {t === "quick" ? "Quick" : "High"} set
             </button>
           ))}
@@ -503,7 +534,7 @@ function Sheet(p: {
           touches.map((t, i) => (
             <span key={i} className="shrink-0 rounded bg-white/10 px-1.5 py-1 font-semibold">
               {SKILL_SHORT[t.skill]} #{t.jersey}
-              {t.grade && !t.gradeInferred ? ` ${t.grade}` : ""}
+              {t.grade && !t.gradeInferred ? ` · ${gradeWord(t.skill, t.grade)}` : ""}
             </span>
           ))
         ) : (
@@ -537,6 +568,29 @@ function ViewTabs({ view, setView, first }: { view: View; setView: (v: View) => 
   );
 }
 
+/**
+ * This copy of the match fell behind: the match was scouted on another screen (another tab, another phone) since it
+ * loaded. Its newest entries were refused, so they cannot land on top of the other screen's; reloading shows the match
+ * as saved.
+ */
+function StaleNotice({ unsaved }: { unsaved: number }) {
+  return (
+    <div className="fixed inset-0 z-50 flex items-end bg-black/60 sm:items-center sm:justify-center" role="alertdialog" aria-modal="true" aria-labelledby="stale-title" aria-describedby="stale-text">
+      <div className="w-full rounded-t-2xl bg-surface p-4 pb-[max(16px,env(safe-area-inset-bottom))] text-ink sm:max-w-md sm:rounded-2xl">
+        <h2 id="stale-title" className="font-display text-2xl font-bold">This match changed on another screen</h2>
+        <p id="stale-text" className="mt-2 text-muted">
+          It was scouted somewhere else after this screen loaded it. To keep those newer entries in order,{" "}
+          {unsaved === 1 ? "the last entry made here was" : `the last ${unsaved} entries made here were`} not saved. Load the match as it is saved, then carry on from there.
+        </p>
+        <p className="mt-2 text-sm text-muted">To avoid this, scout each match on one screen at a time.</p>
+        <button autoFocus onClick={() => window.location.reload()} className="mt-4 min-h-12 w-full rounded-lg bg-fz font-semibold text-white">
+          Load the saved match
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function Overlay({ children, onClose, title }: { children: React.ReactNode; onClose: () => void; title: string }) {
   useCloseOnBack(onClose);
   return (
@@ -552,7 +606,7 @@ function Overlay({ children, onClose, title }: { children: React.ReactNode; onCl
   );
 }
 
-function Menu({ matchId, onClose, state, names, push, flip, setFlip, onTimeout }: { matchId: string; onClose: () => void; state: MatchState; names: Record<Side, string>; push: (i: EventInput[]) => void; flip: boolean; setFlip: (f: boolean) => void; onTimeout: (s: Side) => void }) {
+function Menu({ matchId, onClose, state, names, push, flip, setFlip, onTimeout, onFix }: { matchId: string; onClose: () => void; state: MatchState; names: Record<Side, string>; push: (i: EventInput[]) => void; flip: boolean; setFlip: (f: boolean) => void; onTimeout: (s: Side) => void; onFix: (f: "score" | "rotation") => void }) {
   const set = currentSet(state);
   const live = !!state.rally;
   const b = "flex min-h-12 w-full items-center gap-3 rounded-lg border border-line px-3 text-left font-semibold transition-colors duration-150 active:bg-bg disabled:opacity-40";
@@ -575,8 +629,17 @@ function Menu({ matchId, onClose, state, names, push, flip, setFlip, onTimeout }
             </button>
           ))}
         </div>
+        {live && (
+          <>
+            <p className="pt-2 text-sm font-semibold text-muted">Corrections, when the scoreboard disagrees</p>
+            <div className="grid grid-cols-2 gap-2">
+              <button className={b} onClick={() => { onClose(); onFix("score"); }}>Fix the score</button>
+              <button className={b} onClick={() => { onClose(); onFix("rotation"); }}>Fix the rotation</button>
+            </div>
+          </>
+        )}
         <p className="pt-2 text-sm font-semibold text-muted">Match</p>
-        <button className={b} onClick={() => { setFlip(!flip); onClose(); }}><Icon name="court" className="text-muted" />Flip court ({flip ? names.away : names.home} at the bottom now)</button>
+        <button className={b} onClick={() => { setFlip(!flip); onClose(); }}><Icon name="court" className="text-muted" />Swap ends: put {flip ? names.home : names.away} at the bottom</button>
         {live && <p className="pt-1 text-sm text-muted">Substitution: press and hold a player on the court.</p>}
         <DialogLink href={`/matches/${matchId}/review`} className={b} onClick={onClose}><Icon name="steps" className="text-muted" />Step through rallies</DialogLink>
         <a href={`/export/match/${matchId}`} download className={b}><Icon name="download" className="text-muted" />Download every touch (CSV)</a>

@@ -92,6 +92,7 @@ export function FilterSheet({ state, names, query, count, onApply, onClose }: { 
               return (
                 <Pick key={j} on={on} onClick={() => setPlayer(on ? undefined : { side: team, jersey: j })} title={name ?? undefined}>
                   #{j}
+                  {name && <span className="block max-w-20 truncate text-[11px] font-medium leading-tight opacity-80">{name.split(" ")[0]}</span>}
                 </Pick>
               );
             })}
@@ -170,7 +171,7 @@ function Pick({ on, onClick, children, title }: { on: boolean; onClick: () => vo
       aria-checked={on}
       title={title}
       onClick={onClick}
-      className={`min-h-11 min-w-11 rounded-lg px-3 text-sm font-bold tabular-nums transition-colors duration-150 ${on ? "bg-navy text-white dark:bg-white dark:text-navy" : "border border-line bg-surface active:bg-bg"}`}
+      className={`min-h-11 min-w-11 rounded-lg px-3 py-1 text-sm font-bold leading-tight tabular-nums transition-colors duration-150 ${on ? "bg-navy text-white dark:bg-white dark:text-navy" : "border border-line bg-surface active:bg-bg"}`}
     >
       {children}
     </button>

@@ -229,7 +229,7 @@ export function MatchReview({ matchId, setup, events, colors, start }: { matchId
                 aria-selected={on}
                 disabled={first < 0}
                 onClick={byHand(() => go(first))}
-                className={`min-h-10 shrink-0 whitespace-nowrap rounded-lg px-3 text-sm font-bold tabular-nums transition-colors duration-150 disabled:opacity-30 ${on ? "bg-white text-navy" : "bg-white/10 active:bg-white/20"}`}
+                className={`min-h-11 shrink-0 whitespace-nowrap rounded-lg px-3 text-sm font-bold tabular-nums transition-colors duration-150 disabled:opacity-30 ${on ? "bg-white text-navy" : "bg-white/10 active:bg-white/20"}`}
               >
                 Set {s.n} <span className="font-semibold opacity-70">{s.home}–{s.away}</span>
               </button>
@@ -242,7 +242,7 @@ export function MatchReview({ matchId, setup, events, colors, start }: { matchId
             clearTimeout(advance.current ?? undefined);
             setFiltering(true);
           }}
-          className={`flex min-h-10 shrink-0 items-center gap-1.5 rounded-lg px-3 text-sm font-bold transition-colors duration-150 ${queryCount(query) ? "bg-ball text-navy" : "bg-white/10 active:bg-white/20"}`}
+          className={`flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg px-3 text-sm font-bold transition-colors duration-150 ${queryCount(query) ? "bg-ball text-navy" : "bg-white/10 active:bg-white/20"}`}
           aria-label={queryCount(query) ? `Filters, ${queryCount(query)} on` : "Filter rallies"}
         >
           <Icon name="filter" size={16} />

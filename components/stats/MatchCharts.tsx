@@ -2,7 +2,10 @@
 
 import { useState } from "react";
 import { Bar, BarChart, CartesianGrid, Cell, LabelList, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { ATTACK_COLORS, CHART_SURFACE, SLOTS } from "@/lib/chart-colors";
+import { ATTACK_COLORS, CHART_SURFACE, OUTCOME, SLOTS } from "@/lib/chart-colors";
+
+/** how points came, in the outcome colours every other chart uses */
+const POINT_COLORS = { kill: OUTCOME.kill, ace: OUTCOME.ace, block: OUTCOME.block, error: OUTCOME.error } as const;
 import { attackers, compare, LOWER_IS_BETTER, POINT_KINDS, pointsBy, rotations, runs, scoreFlow, type CompareRow } from "@/lib/engine/analytics";
 import type { MatchState } from "@/lib/engine/engine";
 import { plusMinus, type PlayerSource } from "@/lib/engine/player";
@@ -126,7 +129,7 @@ export function PointSources({ state, names }: { state: MatchState; names: Names
   const data = SIDES.map((s) => ({ team: names[s], ...p[s], total: Object.values(p[s]).reduce((a, b) => a + b, 0) }));
   return (
     <ChartCard title="How the points came" sub="Earned points against points from the other team's errors.">
-      <Legend items={POINT_KINDS.map(([, label], i) => [label, SLOTS[i]])} />
+      <Legend items={POINT_KINDS.map(([k, label]) => [label, POINT_COLORS[k]])} />
       <div className="h-32">
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={data} layout="vertical" margin={{ top: 0, right: 30, bottom: 0, left: 0 }} barCategoryGap={10}>
@@ -140,9 +143,9 @@ export function PointSources({ state, names }: { state: MatchState; names: Names
                 return (
                   <Tip>
                     <p className="font-bold">{d.team} · {d.total} points</p>
-                    {POINT_KINDS.map(([k, label], i) => (
+                    {POINT_KINDS.map(([k, label]) => (
                       <p key={k} className="flex items-center gap-1.5">
-                        <span className="h-2 w-2 rounded-sm" style={{ background: SLOTS[i] }} />
+                        <span className="h-2 w-2 rounded-sm" style={{ background: POINT_COLORS[k] }} />
                         {label} {d[k]}
                       </p>
                     ))}
@@ -151,7 +154,7 @@ export function PointSources({ state, names }: { state: MatchState; names: Names
               }}
             />
             {POINT_KINDS.map(([k, label], i) => (
-              <Bar key={k} dataKey={k} name={label} stackId="p" fill={SLOTS[i]} stroke={CHART_SURFACE} strokeWidth={2} radius={i === POINT_KINDS.length - 1 ? [0, 4, 4, 0] : 0} isAnimationActive={false}>
+              <Bar key={k} dataKey={k} name={label} stackId="p" fill={POINT_COLORS[k]} stroke={CHART_SURFACE} strokeWidth={2} radius={i === POINT_KINDS.length - 1 ? [0, 4, 4, 0] : 0} isAnimationActive={false}>
                 <LabelList dataKey={k} position="center" fill="#0d1b33" fontSize={11} fontWeight={800} formatter={(v: unknown) => (Number(v) >= 2 ? String(v) : "")} />
                 {i === POINT_KINDS.length - 1 && <LabelList dataKey="total" position="right" fill={INK} fontSize={12} fontWeight={800} />}
               </Bar>
@@ -239,7 +242,7 @@ export function RotationChart({ state, side }: { state: MatchState; side: Side }
     ["bp", "Break point %", SLOTS[1]],
   ];
   return (
-    <ChartCard title="By rotation" sub="Rotation 1 = setter in P1. Low bars are the rotations to fix or attack.">
+    <ChartCard title="By rotation" sub="Rotation 1 = setter in P1; the order runs 1, 6, 5, 4, 3, 2 as the team rotates. Low bars are the rotations to fix or attack.">
       <Legend items={series.map(([, l, c]) => [l, c])} />
       <div className="h-48">
         <ResponsiveContainer width="100%" height="100%">

@@ -143,7 +143,7 @@ function LineupEditor({ team, color, value, onChange }: { team: TeamSetup; color
           <p className="mb-2 text-sm font-semibold text-[#cfdcff]">Libero</p>
           <div className="flex flex-wrap gap-2">
             {liberos.map((p) => (
-              <button key={p.jersey} aria-pressed={value.liberos.includes(p.jersey)} onClick={() => onChange({ ...value, liberos: value.liberos.includes(p.jersey) ? [] : [p.jersey] })} className={`min-h-11 rounded-lg px-3 font-semibold ${value.liberos.includes(p.jersey) ? "bg-white text-navy" : "bg-white/10 text-white"}`}>
+              <button key={p.jersey} aria-pressed={value.liberos.includes(p.jersey)} onClick={() => onChange({ ...value, liberos: value.liberos.includes(p.jersey) ? [] : [p.jersey] })} className={`min-h-11 rounded-lg px-3 font-semibold ${value.liberos.includes(p.jersey) ? "bg-ball text-navy" : "bg-white/10 text-white"}`}>
                 #{p.jersey} {p.name ?? ""}
               </button>
             ))}

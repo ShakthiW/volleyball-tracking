@@ -119,7 +119,8 @@ export type MatchEvent = EventBase &
     | { type: "sub"; side: Side; out: number; in: number }
     | { type: "timeout"; side: Side }
     | { type: "rotation_fix"; side: Side; positions: number[] }
-    | { type: "score_fix"; home: number; away: number }
+    /** a corrected score for the current set, and who serves next when that was wrong too */
+    | { type: "score_fix"; home: number; away: number; serving?: Side }
     | { type: "void"; target: string; /** set on voids made by the undo button; those are never undone again */ undo?: boolean }
   );
 
@@ -138,3 +139,18 @@ export function makeBatch(inputs: EventInput[], now: Date = new Date()): MatchEv
 
 /** One rule for aces: the serve scored outright, or the receiver could not keep it in play (a shanked pass). */
 export const isAce = (reason: RallyReason | undefined) => reason === "ace" || reason === "reception_error";
+
+/** Grades in words, per skill, for anything a coach reads (rally text, CSV): the symbols are scouting shorthand. */
+const PASS_WORDS: Record<Grade, string> = { "#": "perfect", "+": "good", "!": "OK", "-": "poor", "/": "overpass", "=": "error" };
+export const GRADE_WORDS: Record<Skill, Record<Grade, string>> = {
+  serve: { "#": "ace", "+": "tough", "!": "in play", "-": "easy", "/": "overpass forced", "=": "error" },
+  receive: PASS_WORDS,
+  dig: PASS_WORDS,
+  freeball: PASS_WORDS,
+  set: PASS_WORDS,
+  attack: { "#": "kill", "+": "strong", "!": "covered", "-": "dug", "/": "blocked", "=": "error" },
+  block: { "#": "stuff", "+": "touch", "!": "touch", "-": "touch", "/": "touch", "=": "error" },
+};
+export const gradeWord = (skill: Skill, grade: Grade | undefined) => (grade ? GRADE_WORDS[skill][grade] : "");
+/** What each skill is called on screen. */
+export const SKILL_NAME: Record<Skill, string> = { serve: "serve", receive: "pass", set: "set", attack: "attack", block: "block", dig: "dig", freeball: "free ball" };

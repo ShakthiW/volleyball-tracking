@@ -9,7 +9,7 @@ import { db } from "@/lib/db";
 import { match, player, team } from "@/lib/db/schema";
 import { POSITIONS, RULES, type MatchEvent, type MatchSetup, type Position } from "@/lib/engine/types";
 
-export type ActionResult<T = undefined> = { ok: true; data: T } | { ok: false; error: string };
+export type ActionResult<T = undefined> = { ok: true; data: T } | { ok: false; error: string; code?: "stale" };
 
 const VIEW_ONLY = { ok: false, error: "You have view-only access to this club." } as const;
 
@@ -145,6 +145,9 @@ export async function loadEvents(matchId: string, fromSeq: number): Promise<Acti
 /**
  * Save events recorded on the phone, in a single database statement. Safe to retry: ids are generated on the
  * phone and duplicates are ignored. `fromSeq` is the position of events[0] in the match log.
+ *
+ * A copy of the match that has fallen behind (another tab, another phone, a page left open) is refused with code
+ * "stale": saving it would put its entries where newer ones already are, and the match would replay out of order.
  */
 export async function appendEvents(matchId: string, fromSeq: number, events: MatchEvent[], summary: Summary, finished: boolean): Promise<ActionResult<{ saved: number }>> {
   const s = await editorScope();
@@ -159,27 +162,40 @@ export async function appendEvents(matchId: string, fromSeq: number, events: Mat
 
   // The update proves the match belongs to this user; events are only inserted if it did.
   // `old` sees the row as it was, so we know whether the score shown in match lists changed.
-  const r = await db.execute<{ owned: number; inserted: number; changed: boolean }>(sql`
+  const r = await db.execute<{ owned: number; inserted: number; changed: boolean; stale: boolean }>(sql`
     with old as (
       select summary, status from ${match} where id = ${matchId}::uuid and user_id = ${s.ownerId}
+    ), batch as (
+      select * from jsonb_to_recordset(${JSON.stringify(rows)}::jsonb) as r(id uuid, seq int, type text, payload jsonb, t timestamptz)
+    ), stale as (
+      select (
+        -- the server already holds a different entry where this batch would go
+        exists (select 1 from match_event e join batch b on e.seq = b.seq where e.match_id = ${matchId}::uuid and e.id <> b.id)
+        -- or entries beyond this batch: this copy is behind
+        or exists (select 1 from match_event e where e.match_id = ${matchId}::uuid and e.seq >= ${fromSeq + rows.length})
+        -- or entries before it are missing, so the batch would leave a gap
+        or (${fromSeq} > 0 and not exists (select 1 from match_event e where e.match_id = ${matchId}::uuid and e.seq = ${fromSeq - 1}))
+      ) as v
     ), upd as (
       update ${match} set updated_at = now(), status = ${status}, summary = coalesce(${summaryJson}::jsonb, summary)
-      where id = ${matchId}::uuid and user_id = ${s.ownerId}
+      where id = ${matchId}::uuid and user_id = ${s.ownerId} and not (select v from stale)
       returning id
     ), ins as (
       insert into match_event (id, match_id, user_id, seq, type, payload, t)
-      select r.id, ${matchId}::uuid, ${s.ownerId}, r.seq, r.type, r.payload, r.t
-      from jsonb_to_recordset(${JSON.stringify(rows)}::jsonb) as r(id uuid, seq int, type text, payload jsonb, t timestamptz)
+      select b.id, ${matchId}::uuid, ${s.ownerId}, b.seq, b.type, b.payload, b.t
+      from batch b
       where exists (select 1 from upd)
       on conflict (id) do nothing
       returning 1
     )
     select
-      (select count(*) from upd)::int as owned,
+      (select count(*) from old)::int as owned,
+      (select v from stale) as stale,
       (select count(*) from ins)::int as inserted,
       coalesce((select o.status is distinct from ${status} or (${summaryJson}::jsonb is not null and o.summary is distinct from ${summaryJson}::jsonb) from old o), false) as changed`);
   const res = r.rows[0];
   if (!res?.owned) return { ok: false, error: "Match not found." };
+  if (res.stale) return { ok: false, error: "This match has newer entries from another screen.", code: "stale" };
   // only when a set or the match ended: the score in the match list changed
   if (res.changed) updateTag(tags.matches(s.ownerId));
   return { ok: true, data: { saved: res.inserted } };

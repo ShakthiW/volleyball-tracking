@@ -6,7 +6,7 @@ import { replay, undoInputs, type MatchState } from "@/lib/engine/engine";
 import { makeBatch, type EventInput, type MatchEvent, type MatchSetup } from "@/lib/engine/types";
 import { writeLocal } from "./localLog";
 
-export type SyncState = "saved" | "saving" | "offline" | "error";
+export type SyncState = "saved" | "saving" | "offline" | "error" | "stale";
 
 /**
  * The match event log on the phone. Every entry is written to local storage at once and sent to the
@@ -17,12 +17,15 @@ export function useMatchLog(matchId: string, setup: MatchSetup, initialEvents: M
   const saved = useRef(savedCount);
   const [sync, setSync] = useState<SyncState>(initialEvents.length > savedCount ? "saving" : "saved");
   const flushing = useRef(false);
+  /** set when the server holds newer entries than this copy: saving stops until the match is reloaded */
+  const stale = useRef(false);
+  const [unsaved, setUnsaved] = useState(0);
   const latest = useRef(events);
 
   const state: MatchState = useMemo(() => replay(setup, events), [setup, events]);
 
   const flush = useCallback(async () => {
-    if (flushing.current) return;
+    if (flushing.current || stale.current) return;
     flushing.current = true;
     try {
       while (saved.current < latest.current.length) {
@@ -41,7 +44,11 @@ export function useMatchLog(matchId: string, setup: MatchSetup, initialEvents: M
         };
         const r = await appendEvents(matchId, from, batch, summary, s.finished);
         if (!r.ok) {
-          setSync("error");
+          if (r.code === "stale") {
+            stale.current = true;
+            setUnsaved(all.length - from);
+          }
+          setSync(r.code === "stale" ? "stale" : "error");
           return;
         }
         saved.current = from + batch.length;
@@ -83,7 +90,7 @@ export function useMatchLog(matchId: string, setup: MatchSetup, initialEvents: M
   const undo = useCallback(() => push(undoInputs(latest.current)), [push]);
   const canUndo = useMemo(() => undoInputs(events).length > 0, [events]);
 
-  return { events, state, push, undo, canUndo, sync };
+  return { events, state, push, undo, canUndo, sync, unsaved };
 }
 
 /** Keep the phone screen on during a match where the browser allows it. */

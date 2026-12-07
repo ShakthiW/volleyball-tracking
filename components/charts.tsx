@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { OUTCOME } from "@/lib/chart-colors";
 import { clamp, zoneOf } from "@/lib/engine/court";
 import type { Shot } from "@/lib/engine/report";
 import type { Dist } from "@/lib/engine/stats";
@@ -11,10 +12,11 @@ export type Tone = "dark" | "light";
 export const ROLE_COLORS: Record<string, string> = { OH: "#1c4fa3", MB: "#ef8a3a", OPP: "#d7263d", Pipe: "#7fd0ff", Dump: "#ffd23f", Other: "#8a94a6" };
 /** for bars keyed by something without its own colour, such as hitters' jerseys */
 const PALETTE = ["#1c4fa3", "#ef8a3a", "#d7263d", "#7fd0ff", "#ffd23f", "#5bbf7a", "#b48ef0", "#8a94a6"];
-const RESULT_COLORS: Record<string, string> = { "#": "#ffd23f", "=": "#ff5a6e", "/": "#b9c3d6", "-": "#ffffff", "!": "#7fd0ff" };
+// same outcome colours as the bar charts (see lib/chart-colors)
+const RESULT_COLORS: Record<string, string> = { "#": OUTCOME.kill, "=": OUTCOME.error, "/": OUTCOME.block, "-": OUTCOME.play, "!": OUTCOME.covered };
 
 const chip = (on: boolean, tone: Tone) =>
-  `min-h-10 min-w-10 rounded-lg px-3 text-sm font-semibold ${on ? (tone === "dark" ? "bg-white text-navy" : "bg-navy text-white") : tone === "dark" ? "bg-white/10" : "border border-line bg-surface"}`;
+  `min-h-11 min-w-11 rounded-lg px-3 text-sm font-semibold ${on ? (tone === "dark" ? "bg-white text-navy" : "bg-navy text-white") : tone === "dark" ? "bg-white/10" : "border border-line bg-surface"}`;
 
 export function Big({ label, v, sub, tone = "dark" }: { label: string; v: number | null; sub: string; tone?: Tone }) {
   return (

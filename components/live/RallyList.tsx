@@ -6,6 +6,7 @@ import { Icon } from "@/components/icons";
 import { ReplayDialog } from "@/components/replay/ReplayDialog";
 import type { MatchState, Rally } from "@/lib/engine/engine";
 import type { Side } from "@/lib/engine/types";
+import { lift } from "@/lib/chart-colors";
 import { describeTouch, REASON } from "./describe";
 
 export function RallyList({ matchId, state, names, colors }: { matchId: string; state: MatchState; names: Record<Side, string>; colors: Record<Side, string> }) {
@@ -32,7 +33,7 @@ export function RallyList({ matchId, state, names, colors }: { matchId: string; 
                     <span className="font-display text-lg font-bold tabular-nums">{after.home}–{after.away}</span>
                     <span className="flex min-w-0 items-center gap-2">
                       <span className="truncate text-sm font-semibold">
-                        <span className={r.winner === "home" ? "text-ball" : "text-[#ffb3bd]"}>{names[r.winner!]}</span> · {REASON[r.reason ?? "other"]}
+                        <span style={{ color: lift(colors[r.winner!]) }}>{names[r.winner!]}</span> · {REASON[r.reason ?? "other"]}
                       </span>
                     </span>
                   </div>
